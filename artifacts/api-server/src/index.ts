@@ -23,6 +23,14 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+// Download route for the game ZIP
+app.get("/download/CamaleomGame.zip", (_req, res) => {
+  const zipPath = path.join(PUBLIC_DIR, "CamaleomGame.zip");
+  res.setHeader("Content-Disposition", 'attachment; filename="CamaleomGame.zip"');
+  res.setHeader("Content-Type", "application/zip");
+  res.sendFile(zipPath);
+});
+
 // Serve game static files at root (before API routes)
 app.use(express.static(PUBLIC_DIR));
 
