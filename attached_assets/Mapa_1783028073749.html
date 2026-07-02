@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Lobby 3D - Estacionamento (Fim de Tarde)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            pointer-events: none;
+            text-shadow: 2px 2px 4px #000;
+            z-index: 10;
+        }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.85);
+            background: rgba(0, 0, 0, 0.55);
+            padding: 12px 16px;
+            border-radius: 8px;
+            pointer-events: none;
+            font-size: 14px;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            z-index: 10;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js">
+    </script>
+</head>
+<body>
+    <div id="loading">🌅 Gerando Estacionamento...</div>
+    <div id="canvas-container"></div>
+    <div id="instructions">
+        🕹️ <b>Controles:</b><br>
+        • Botão Esquerdo: Girar a câmera<br>
+        • Scroll do Mouse: Zoom in/out<br>
+        • Botão Direito: Mover a câmera (Pan)
+    </div>
+
+    <script>
+        (function() {
+            let scene, camera, renderer, controls;
+
+            // === CORES E CONFIGURAÇÕES - AMBIENTE DE FIM DE TARDE ===
+            const COLOR_ORANGE = 0xff6622;
+            const COLOR_CYAN = 0x00ccff;
+            const COLOR_ASPHALT = 0x3a3530;
+            const COLOR_SKY = 0xe8945a; // Céu alaranjado de fim de tarde
+            const COLOR_FOG = 0xe8a87c; // Névoa quente
+            const COLOR_SUN = 0xffcc88; // Luz solar dourada
+
+            init();
+            animate();
+
+            function init() {
+                const container = document.getElementById('canvas-container');
+
+                // 1. Cena e Névoa (Fim de tarde quente)
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(COLOR_SKY);
+                scene.fog = new THREE.FogExp2(COLOR_FOG, 0.006); // Névoa suave e quente
+
+                // 2. Câmera
+                camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.set(0, 25, 45);
+
+                // 3. Renderizador com sombras
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.15;
+                container.appendChild(renderer.domElement);
+
+                // 4. Controles
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.08;
+                controls.maxPolarAngle = Math.PI / 2 - 0.01;
+                controls.maxDistance = 100;
+                controls.target.set(0, 1, 0);
+
+                // 5. Iluminação de Fim de Tarde
+                setupLighting();
+
+                // 6. Construção do Cenário
+                createGround();
+                createParkingLotsAndRings();
+                createConcreteWalls();
+                createBillboards();
+                createTrees();
+                createStreetLights();
+                createMudPuddle();
+                createDustParticles();
+
+                document.getElementById('loading').style.display = 'none';
+                window.addEventListener('resize', onWindowResize, false);
+            }
+
+            function setupLighting() {
+                // Luz ambiente quente (luz indireta do céu)
+                const ambientLight = new THREE.AmbientLight(0xffcc99, 0.55);
+                scene.add(ambientLight);
+
+                // Hemispheric light para simular céu + chão
+                const hemiLight = new THREE.HemisphereLight(0xffd4a8, 0x554433, 0.5);
+                scene.add(hemiLight);
+
+                // Sol de fim de tarde (luz direcional baixa e dourada)
+                const sunLight = new THREE.DirectionalLight(COLOR_SUN, 1.6);
+                sunLight.position.set(40, 18, -30);
+                sunLight.castShadow = true;
+                sunLight.shadow.mapSize.width = 2048;
+                sunLight.shadow.mapSize.height = 2048;
+                sunLight.shadow.camera.near = 0.5;
+                sunLight.shadow.camera.far = 200;
+                sunLight.shadow.camera.left = -60;
+                sunLight.shadow.camera.right = 60;
+                sunLight.shadow.camera.top = 60;
+                sunLight.shadow.camera.bottom = -60;
+                sunLight.shadow.bias = -0.0004;
+                sunLight.shadow.normalBias = 0.02;
+                scene.add(sunLight);
+
+                // Sutil luz de preenchimento oposta ao sol
+                const fillLight = new THREE.DirectionalLight(0xff9966, 0.3);
+                fillLight.position.set(-15, 5, 25);
+                scene.add(fillLight);
+            }
+
+            function makeTextSprite(message, parameters = {}) {
+                const fontface = parameters.fontface || "Courier New";
+                const fontsize = parameters.fontsize || 32;
+                const color = parameters.color || "rgba(255, 255, 255, 1.0)";
+                const isBold = parameters.bold ? "bold " : "";
+
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.width = 512;
+                canvas.height = 128;
+
+                context.font = isBold + fontsize + "px " + fontface;
+                context.textAlign = "center";
+                context.textBaseline = "middle";
+                context.shadowColor = "rgba(0, 0, 0, 0.8)";
+                context.shadowBlur = 6;
+                context.shadowOffsetX = 2;
+                context.shadowOffsetY = 2;
+                context.fillStyle = color;
+                context.fillText(message, canvas.width / 2, canvas.height / 2);
+
+                const texture = new THREE.CanvasTexture(canvas);
+                const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true });
+                const sprite = new THREE.Sprite(spriteMaterial);
+                sprite.scale.set(12, 3, 1);
+                return sprite;
+            }
+
+            function createGround() {
+                const groundGeo = new THREE.PlaneGeometry(300, 300);
+                const groundMat = new THREE.MeshStandardMaterial({
+                    color: COLOR_ASPHALT,
+                    roughness: 0.75,
+                    metalness: 0.15
+                });
+                const ground = new THREE.Mesh(groundGeo, groundMat);
+                ground.rotation.x = -Math.PI / 2;
+                ground.receiveShadow = true;
+                scene.add(ground);
+
+                // Marcações de asfalto desgastadas (linhas amarelas)
+                const lineGeo = new THREE.PlaneGeometry(60, 0.35);
+                const lineMat = new THREE.MeshStandardMaterial({
+                    color: 0xcc9933,
+                    roughness: 0.6,
+                    metalness: 0.1
+                });
+                const centerLine = new THREE.Mesh(lineGeo, lineMat);
+                centerLine.rotation.x = -Math.PI / 2;
+                centerLine.position.set(0, 0.03, 0);
+                centerLine.receiveShadow = true;
+                scene.add(centerLine);
+            }
+
+            function createParkingLotsAndRings() {
+                const spotWidth = 8;
+                const spotDepth = 15;
+                const ringRadius = 2.5;
+
+                const lineMat = new THREE.MeshBasicMaterial({ color: 0xcccccc });
+                const lineWidth = 0.2;
+
+                const spots = [
+                    { z: 18, color: COLOR_ORANGE, players: "0/2", ready: true, side: -1 },
+                    { z: 6, color: COLOR_ORANGE, players: "0/4", ready: false, side: -1 },
+                    { z: -6, color: COLOR_ORANGE, players: "1/4", ready: true, side: -1 },
+                    { z: -18, color: COLOR_ORANGE, players: "0/2", ready: true, side: -1 },
+                    { z: 18, color: COLOR_CYAN, players: "0/2", ready: true, side: 1 },
+                    { z: 6, color: COLOR_CYAN, players: "1/2", ready: false, waiting: true, side: 1 },
+                    { z: -6, color: COLOR_CYAN, players: "0/4", ready: true, side: 1 },
+                    { z: -18, color: COLOR_CYAN, players: "0/2", ready: true, side: 1 },
+                ];
+
+                const ringGeo = new THREE.RingGeometry(ringRadius - 0.3, ringRadius, 32);
+
+                spots.forEach(spot => {
+                    const startX = spot.side * 10;
+                    const endX = spot.side * (10 + spotDepth);
+
+                    // Linhas da vaga (formato "U")
+                    const lineTopGeo = new THREE.PlaneGeometry(spotDepth, lineWidth);
+                    const lineTop = new THREE.Mesh(lineTopGeo, lineMat);
+                    lineTop.rotation.x = -Math.PI / 2;
+                    lineTop.position.set(startX + (spot.side * spotDepth / 2), 0.04, spot.z - spotWidth / 2);
+                    lineTop.receiveShadow = true;
+                    scene.add(lineTop);
+
+                    const lineBotGeo = new THREE.PlaneGeometry(spotDepth, lineWidth);
+                    const lineBot = new THREE.Mesh(lineBotGeo, lineMat);
+                    lineBot.rotation.x = -Math.PI / 2;
+                    lineBot.position.set(startX + (spot.side * spotDepth / 2), 0.04, spot.z + spotWidth / 2);
+                    lineBot.receiveShadow = true;
+                    scene.add(lineBot);
+
+                    const lineBackGeo = new THREE.PlaneGeometry(lineWidth, spotWidth);
+                    const lineBack = new THREE.Mesh(lineBackGeo, lineMat);
+                    lineBack.rotation.x = -Math.PI / 2;
+                    lineBack.position.set(endX, 0.04, spot.z);
+                    lineBack.receiveShadow = true;
+                    scene.add(lineBack);
+
+                    // Anel de teletransporte
+                    const ringMat = new THREE.MeshBasicMaterial({
+                        color: spot.color,
+                        side: THREE.DoubleSide,
+                        transparent: true,
+                        opacity: 0.85,
+                        blending: THREE.AdditiveBlending
+                    });
+                    const ring = new THREE.Mesh(ringGeo, ringMat);
+                    ring.rotation.x = -Math.PI / 2;
+                    ring.position.set(startX + (spot.side * ringRadius), 0.06, spot.z);
+                    scene.add(ring);
+
+                    const pointLight = new THREE.PointLight(spot.color, 1.0, 9);
+                    pointLight.position.set(ring.position.x, 1, ring.position.z);
+                    scene.add(pointLight);
+
+                    // Textos flutuantes
+                    const textYOffset = 3.5;
+                    const textX = ring.position.x;
+
+                    const playersText = makeTextSprite(`Jogadores: ${spot.players}`, { fontsize: 30 });
+                    playersText.position.set(textX, textYOffset + 1.5, spot.z);
+                    scene.add(playersText);
+
+                    const serverText = makeTextSprite("SEM SERVIDOR", { fontsize: 24, color: "#dddddd" });
+                    serverText.position.set(textX, textYOffset + 0.5, spot.z);
+                    scene.add(serverText);
+
+                    if (spot.ready) {
+                        const readyText = makeTextSprite("PRONTO", { fontsize: 28, color: "#00ff44", bold: true });
+                        readyText.position.set(textX, textYOffset - 0.5, spot.z);
+                        scene.add(readyText);
+                    } else if (spot.waiting) {
+                        const waitText = makeTextSprite("ESPERANDO", { fontsize: 28, color: "#ffcc00", bold: true });
+                        waitText.position.set(textX, textYOffset - 0.5, spot.z);
+                        scene.add(waitText);
+                    }
+                });
+            }
+
+            function createConcreteWalls() {
+                // MUROS DE CONCRETO MACIÇO (substituem as grades)
+                const wallHeight = 5.5;
+                const wallThickness = 0.6;
+                const lotWidth = 80;
+                const lotDepth = 60;
+
+                // Textura de concreto procedural
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#8a8078';
+                ctx.fillRect(0, 0, 512, 512);
+                // Manchas e variações
+                for (let i = 0; i < 3000; i++) {
+                    const x = Math.random() * 512;
+                    const y = Math.random() * 512;
+                    const r = Math.random() * 4 + 0.5;
+                    const shade = 100 + Math.random() * 80;
+                    ctx.fillStyle = `rgb(${shade},${shade-8},${shade-15})`;
+                    ctx.beginPath();
+                    ctx.arc(x, y, r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                // Linhas horizontais de formas de concreto
+                ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+                ctx.lineWidth = 1;
+                for (let y = 0; y < 512; y += 35 + Math.random() * 15) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(512, y);
+                    ctx.stroke();
+                }
+
+                const concreteTex = new THREE.CanvasTexture(canvas);
+                concreteTex.wrapS = THREE.RepeatWrapping;
+                concreteTex.wrapT = THREE.RepeatWrapping;
+
+                const concreteMat = new THREE.MeshStandardMaterial({
+                    map: concreteTex,
+                    color: 0x9e948a,
+                    roughness: 0.85,
+                    metalness: 0.05
+                });
+
+                // Topo do muro (ligeiramente mais escuro)
+                const topMat = new THREE.MeshStandardMaterial({
+                    color: 0x6e655d,
+                    roughness: 0.9,
+                    metalness: 0.05
+                });
+
+                function buildConcreteWall(x, z, width, rotationY) {
+                    const group = new THREE.Group();
+
+                    // Corpo principal do muro
+                    const wallGeo = new THREE.BoxGeometry(width, wallHeight, wallThickness);
+                    const wall = new THREE.Mesh(wallGeo, concreteMat);
+                    wall.position.y = wallHeight / 2;
+                    wall.castShadow = true;
+                    wall.receiveShadow = true;
+                    group.add(wall);
+
+                    // Topo do muro (capa)
+                    const topGeo = new THREE.BoxGeometry(width + 0.3, 0.25, wallThickness + 0.3);
+                    const top = new THREE.Mesh(topGeo, topMat);
+                    top.position.y = wallHeight + 0.12;
+                    top.castShadow = true;
+                    top.receiveShadow = true;
+                    group.add(top);
+
+                    // Detalhes: pilares a cada 5 metros
+                    const pillarGeo = new THREE.BoxGeometry(0.5, wallHeight + 0.1, wallThickness + 0.5);
+                    const pillarMat = new THREE.MeshStandardMaterial({
+                        color: 0x8a7e74,
+                        roughness: 0.8,
+                        metalness: 0.08
+                    });
+                    for (let i = -width / 2 + 2.5; i <= width / 2 - 2.5; i += 5) {
+                        const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+                        pillar.position.set(i, wallHeight / 2, 0);
+                        pillar.castShadow = true;
+                        pillar.receiveShadow = true;
+                        group.add(pillar);
+                    }
+
+                    group.position.set(x, 0, z);
+                    group.rotation.y = rotationY;
+                    scene.add(group);
+                }
+
+                // Muro Traseiro (Norte)
+                buildConcreteWall(0, -lotDepth / 2, lotWidth, 0);
+                // Muro Esquerdo (Oeste)
+                buildConcreteWall(-lotWidth / 2, 0, lotDepth, Math.PI / 2);
+                // Muro Direito (Leste)
+                buildConcreteWall(lotWidth / 2, 0, lotDepth, Math.PI / 2);
+                // Muro Frontal (Sul) - Com abertura no meio
+                buildConcreteWall(-lotWidth / 4 - 5, lotDepth / 2, lotWidth / 2 - 10, 0);
+                buildConcreteWall(lotWidth / 4 + 5, lotDepth / 2, lotWidth / 2 - 10, 0);
+
+                // Postes de entrada (marcando a abertura)
+                const entryPillarGeo = new THREE.BoxGeometry(1.2, wallHeight + 1.5, 1.2);
+                const entryPillarMat = new THREE.MeshStandardMaterial({
+                    color: 0x7a6f65,
+                    roughness: 0.75,
+                    metalness: 0.1
+                });
+                [-1, 1].forEach(side => {
+                    const pillar = new THREE.Mesh(entryPillarGeo, entryPillarMat);
+                    pillar.position.set(side * 4, (wallHeight + 1.5) / 2, lotDepth / 2);
+                    pillar.castShadow = true;
+                    pillar.receiveShadow = true;
+                    scene.add(pillar);
+                });
+            }
+
+            function createBillboards() {
+                const boardWidth = 24;
+                const boardHeight = 12;
+
+                const boardGeo = new THREE.BoxGeometry(boardWidth, boardHeight, 1);
+                const boardMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.7 });
+
+                const poleGeo = new THREE.CylinderGeometry(0.5, 0.5, 12);
+                const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3530, roughness: 0.6, metalness: 0.3 });
+
+                // Outdoor Esquerdo
+                const boardLeft = new THREE.Mesh(boardGeo, boardMat);
+                boardLeft.position.set(-25, 10, -32);
+                boardLeft.rotation.y = Math.PI / 8;
+                boardLeft.castShadow = true;
+                boardLeft.receiveShadow = true;
+                scene.add(boardLeft);
+
+                const poleLeft1 = new THREE.Mesh(poleGeo, poleMat);
+                poleLeft1.position.set(-20, 6, -34);
+                poleLeft1.castShadow = true;
+                scene.add(poleLeft1);
+
+                const titleLeft = makeTextSprite("Modo de História", { fontsize: 45, bold: true });
+                titleLeft.position.set(-25, 12, -31.3);
+                titleLeft.scale.set(24, 6, 1);
+                scene.add(titleLeft);
+
+                const spotL = new THREE.SpotLight(0xffffff, 0.8, 20, Math.PI / 4, 0.5, 1);
+                spotL.position.set(-25, 4, -25);
+                spotL.target = boardLeft;
+                scene.add(spotL);
+
+                // Outdoor Direito
+                const boardRight = new THREE.Mesh(boardGeo, boardMat);
+                boardRight.position.set(25, 10, -32);
+                boardRight.rotation.y = -Math.PI / 8;
+                boardRight.castShadow = true;
+                boardRight.receiveShadow = true;
+                scene.add(boardRight);
+
+                const poleRight1 = new THREE.Mesh(poleGeo, poleMat);
+                poleRight1.position.set(20, 6, -34);
+                poleRight1.castShadow = true;
+                scene.add(poleRight1);
+
+                const titleRight = makeTextSprite("Modo Sem Fim", { fontsize: 45, bold: true });
+                titleRight.position.set(25, 12, -31.3);
+                titleRight.scale.set(24, 6, 1);
+                scene.add(titleRight);
+
+                const spotR = new THREE.SpotLight(0xffffff, 0.8, 20, Math.PI / 4, 0.5, 1);
+                spotR.position.set(25, 4, -25);
+                spotR.target = boardRight;
+                scene.add(spotR);
+            }
+
+            function createTrees() {
+                // Árvores visíveis com folhagem verde (fim de tarde)
+                const foliageMat = new THREE.MeshStandardMaterial({
+                    color: 0x3d5a2b,
+                    roughness: 0.85
+                });
+                const foliageMatDark = new THREE.MeshStandardMaterial({
+                    color: 0x2a3d1c,
+                    roughness: 0.9
+                });
+                const trunkMat = new THREE.MeshStandardMaterial({
+                    color: 0x4a3528,
+                    roughness: 0.95
+                });
+
+                const trunkGeo = new THREE.CylinderGeometry(0.5, 0.8, 5, 6);
+                const foliageGeo1 = new THREE.ConeGeometry(3.5, 8, 7);
+                const foliageGeo2 = new THREE.ConeGeometry(2.8, 6, 7);
+                const foliageGeo3 = new THREE.ConeGeometry(2.0, 5, 7);
+
+                for (let i = 0; i < 60; i++) {
+                    const tx = (Math.random() - 0.5) * 140;
+                    const tz = (Math.random() - 0.5) * 110;
+                    if (Math.abs(tx) < 44 && Math.abs(tz) < 34) continue;
+
+                    const tree = new THREE.Group();
+
+                    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                    trunk.position.y = 2.5;
+                    trunk.castShadow = true;
+                    trunk.receiveShadow = true;
+                    tree.add(trunk);
+
+                    const foliage1 = new THREE.Mesh(foliageGeo1, foliageMat);
+                    foliage1.position.y = 7;
+                    foliage1.castShadow = true;
+                    foliage1.receiveShadow = true;
+                    tree.add(foliage1);
+
+                    const foliage2 = new THREE.Mesh(foliageGeo2, foliageMatDark);
+                    foliage2.position.y = 10.5;
+                    foliage2.castShadow = true;
+                    foliage2.receiveShadow = true;
+                    tree.add(foliage2);
+
+                    const foliage3 = new THREE.Mesh(foliageGeo3, foliageMat);
+                    foliage3.position.y = 13;
+                    foliage3.castShadow = true;
+                    foliage3.receiveShadow = true;
+                    tree.add(foliage3);
+
+                    const scale = 0.7 + Math.random() * 1.2;
+                    tree.scale.set(scale, scale, scale);
+                    tree.position.set(tx, 0, tz);
+                    tree.rotation.y = Math.random() * Math.PI * 2;
+                    scene.add(tree);
+                }
+            }
+
+            function createStreetLights() {
+                // Postes de luz (luzes apagadas ou muito fracas, é fim de tarde)
+                const positions = [
+                    { x: -14, z: -26 }, { x: 14, z: -26 },
+                    { x: -14, z: 26 }, { x: 14, z: 26 }
+                ];
+
+                const poleGeo = new THREE.CylinderGeometry(0.2, 0.4, 18);
+                const poleMat = new THREE.MeshStandardMaterial({
+                    color: 0x5a5550,
+                    roughness: 0.5,
+                    metalness: 0.6
+                });
+                const bulbGeo = new THREE.SphereGeometry(0.5);
+                const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffeedd });
+
+                positions.forEach(pos => {
+                    const pole = new THREE.Mesh(poleGeo, poleMat);
+                    pole.position.set(pos.x, 9, pos.z);
+                    pole.castShadow = true;
+                    pole.receiveShadow = true;
+                    scene.add(pole);
+
+                    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+                    bulb.position.set(pos.x, 18, pos.z);
+                    scene.add(bulb);
+
+                    // Luz muito fraca (luzes começando a acender no fim de tarde)
+                    const spotLight = new THREE.SpotLight(0xffeedd, 0.4, 40, Math.PI / 3, 0.9, 1.2);
+                    spotLight.position.set(pos.x, 17, pos.z);
+                    spotLight.target.position.set(pos.x / 2, 0, pos.z / 2);
+                    spotLight.castShadow = true;
+                    spotLight.shadow.mapSize.width = 512;
+                    spotLight.shadow.mapSize.height = 512;
+                    scene.add(spotLight);
+                    scene.add(spotLight.target);
+                });
+            }
+
+            function createMudPuddle() {
+                const shape = new THREE.Shape();
+                shape.moveTo(0, 0);
+                shape.splineThru([
+                    new THREE.Vector2(3, -2),
+                    new THREE.Vector2(5, 2),
+                    new THREE.Vector2(4, 5),
+                    new THREE.Vector2(-2, 4),
+                    new THREE.Vector2(-3, 1)
+                ]);
+
+                const geo = new THREE.ShapeGeometry(shape);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0x2a2520,
+                    roughness: 0.15,
+                    metalness: 0.2,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1
+                });
+
+                const puddle = new THREE.Mesh(geo, mat);
+                puddle.rotation.x = -Math.PI / 2;
+                puddle.position.set(-8, 0.04, 12);
+                puddle.receiveShadow = true;
+                scene.add(puddle);
+            }
+
+            function createDustParticles() {
+                // Partículas de poeira flutuando no ar (luz de fim de tarde)
+                const particleCount = 200;
+                const particleGeo = new THREE.BufferGeometry();
+                const positions = new Float32Array(particleCount * 3);
+
+                for (let i = 0; i < particleCount; i++) {
+                    positions[i * 3] = (Math.random() - 0.5) * 70;
+                    positions[i * 3 + 1] = Math.random() * 12;
+                    positions[i * 3 + 2] = (Math.random() - 0.5) * 50;
+                }
+                particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+                const particleMat = new THREE.PointsMaterial({
+                    color: 0xffd4a0,
+                    size: 0.08,
+                    transparent: true,
+                    opacity: 0.4,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+
+                const particles = new THREE.Points(particleGeo, particleMat);
+                particles.name = 'dustParticles';
+                scene.add(particles);
+            }
+
+            function onWindowResize() {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                const time = Date.now() * 0.001;
+
+                // Animar partículas de poeira
+                const dust = scene.getObjectByName('dustParticles');
+                if (dust) {
+                    const pos = dust.geometry.attributes.position.array;
+                    for (let i = 0; i < pos.length; i += 3) {
+                        pos[i + 1] += Math.sin(time * 0.7 + i) * 0.003;
+                        if (pos[i + 1] > 12) pos[i + 1] = 0;
+                        if (pos[i + 1] < 0) pos[i + 1] = 12;
+                    }
+                    dust.geometry.attributes.position.needsUpdate = true;
+                }
+
+                controls.update();
+                renderer.render(scene, camera);
+            }
+        })();
+    </script>
+</body>
+</html> bulbo: lampMat,
+                    intensidadeOriginal: 4.2,
+                    tempoPiscar: Math.random() * 4
+                });
+            });
+        }
+
+        // Painéis Laterais Grandes (Modo História / Medo Sem Fim) com as Suas Treliças/Mesas de Suporte
+        function construirPaineisGrandesFieis() {
+            // 1. Painel Esquerdo ("Modo de História")
+            construirPainelIndividual(
+                -17.5, 4.6, -9, // Posição
+                Math.PI / 8, // Rotação Y
+                "Modo de História", // Título Principal
+                "Jogadores:", "0 / 1", // Estado superior
+                "SEM SERVIDOR", // Sub-estado
+                "PRONTO", // Botão
+                0xff5500, // Cor Temática
+                true // É o painel esquerdo
+            );
+
+            // 2. Painel Direito ("Medo Sem Fim")
+            construirPainelIndividual(
+                17.5, 4.6, -9, // Posição
+                -Math.PI / 8, // Rotação Y
+                "Medo Sem Fim", // Título Principal (correto)
+                "Jogadores:", "0 / 1", // Estado superior
+                "Próximo Turno em 3", // Sub-estado
+                "PRONTO", // Botão
+                0x00a2ff, // Cor Temática
+                false // É o painel direito
+            );
+        }
+
+        function construirPainelIndividual(x, y, z, rotY, titulo, rotuloJogadores, numJogadores, estadoServer, prontoTxt, corTema, eEsquerdo) {
+            const painelGrupo = new THREE.Group();
+
+            // ANDAIMES TRIDIMENSIONAIS (Estrutura de suporte robusta tipo mesa/andaime vista na foto original)
+            const materialAndaime = new THREE.MeshStandardMaterial({
+                color: 0x7f8c8d, // Cinzento prateado metálico/madeira desgastada
+                roughness: 0.5,
+                metalness: 0.7
+            });
+
+            // Criar a base do andaime (vigas cruzadas e plataformas)
+            const profundidadeAndaime = 3;
+            const larguraAndaime = 9;
+            const alturaBase = 2.4;
+
+            // Vigas verticais de suporte
+            for (let vx = -larguraAndaime / 2; vx <= larguraAndaime / 2; vx += larguraAndaime / 2) {
+                for (let vz = -profundidadeAndaime / 2; vz <= profundidadeAndaime / 2; vz += profundidadeAndaime) {
+                    const viga = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, alturaBase, 6), materialAndaime);
+                    viga.position.set(vx, alturaBase / 2, vz);
+                    viga.castShadow = true;
+                    painelGrupo.add(viga);
+                }
+            }
+
+            // Barras horizontais cruzadas (treliças em X para dar alta fidelidade estrutural)
+            const criarTrelicaX = (x1, z1, x2, z2, h1, h2) => {
+                const dx = x2 - x1;
+                const dz = z2 - z1;
+                const dy = h2 - h1;
+                const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+                const barra = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, dist, 4), materialAndaime);
+                barra.position.set((x1+x2)/2, (h1+h2)/2, (z1+z2)/2);
+                
+                // Alinhamento da rotação
+                const direcao = new THREE.Vector3(dx, dy, dz).normalize();
+                const up = new THREE.Vector3(0, 1, 0);
+                const quaternion = new THREE.Quaternion().setFromUnitVectors(up, direcao);
+                barra.quaternion.copy(quaternion);
+                
+                painelGrupo.add(barra);
+            };
+
+            // Cruzamentos em X traseiros e dianteiros
+            criarTrelicaX(-larguraAndaime/2, -profundidadeAndaime/2, larguraAndaime/2, -profundidadeAndaime/2, 0.1, alturaBase);
+            criarTrelicaX(-larguraAndaime/2, -profundidadeAndaime/2, larguraAndaime/2, -profundidadeAndaime/2, alturaBase, 0.1);
+            criarTrelicaX(-larguraAndaime/2, profundidadeAndaime/2, larguraAndaime/2, profundidadeAndaime/2, 0.1, alturaBase);
+            criarTrelicaX(-larguraAndaime/2, profundidadeAndaime/2, larguraAndaime/2, profundidadeAndaime/2, alturaBase, 0.1);
+
+            // Prancha superior de madeira da mesa de suporte
+            const prancha = new THREE.Mesh(new THREE.BoxGeometry(larguraAndaime + 0.6, 0.16, profundidadeAndaime + 0.4), materialAndaime);
+            prancha.position.set(0, alturaBase, 0);
+            prancha.castShadow = true;
+            painelGrupo.add(prancha);
+
+            // CORPO DO PAINEL DE IMAGEM
+            const molduraGeo = new THREE.BoxGeometry(9, 4.4, 0.3);
+            const molduraMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.9 });
+            const moldura = new THREE.Mesh(molduraGeo, molduraMat);
+            moldura.position.set(0, alturaBase + 2.2, 0);
+            moldura.castShadow = true;
+            painelGrupo.add(moldura);
+
+            // TEXTURA DO PAINEL (CONTEÚDO FIEL À FOTO DO ROBLOX)
+            const canvasEcr = document.createElement('canvas');
+            canvasEcr.width = 512;
+            canvasEcr.height = 256;
+            const ctxEcr = canvasEcr.getContext('2d');
+
+            // Fundo escuro do ecrã
+            ctxEcr.fillStyle = '#0a090f';
+            ctxEcr.fillRect(0, 0, 512, 256);
+
+            // Pintura de fundo baseada na imagem de referência
+            if (eEsquerdo) {
+                // Modo História: Cozinha/sala vazia escura e misteriosa (tons quentes e escuros)
+                ctxEcr.fillStyle = '#1e140d';
+                ctxEcr.fillRect(30, 20, 452, 216);
+
+                // Silhueta de uma mesa/balcão
+                ctxEcr.fillStyle = '#0b0805';
+                ctxEcr.fillRect(30, 160, 452, 76);
+                
+                // Janelas/detalhes amarelados misteriosos
+                ctxEcr.fillStyle = '#e5a93b';
+                ctxEcr.fillRect(100, 80, 40, 60);
+                
+                // Personagem escura misteriosa
+                ctxEcr.fillStyle = '#050403';
+                ctxEcr.fillRect(230, 110, 30, 70); // corpo
+                ctxEcr.beginPath();
+                ctxEcr.arc(245, 95, 12, 0, Math.PI * 2); // cabeça
+                ctxEcr.fill();
+            } else {
+                // Medo Sem Fim: Visão de tabuleiros de inox brilhantes de cantina com comidas grotescas (tons frios/metálicos e vermelhos de sangue)
+                ctxEcr.fillStyle = '#1f272a';
+                ctxEcr.fillRect(30, 20, 452, 216);
+
+                // Três retângulos prateados metálicos representando os tabuleiros do buffet vistos na imagem
+                const largTab = 110;
+                const altTab = 140;
+                for (let i = 0; i < 3; i++) {
+                    const tx = 60 + i * 135;
+                    const ty = 70;
+                    ctxEcr.strokeStyle = '#7f8c8d';
+                    ctxEcr.lineWidth = 6;
+                    ctxEcr.strokeRect(tx, ty, largTab, altTab);
+                    ctxEcr.fillStyle = '#2c3e50';
+                    ctxEcr.fillRect(tx, ty, largTab, altTab);
+
+                    // Recheio bizarro/ensanguentado dentro de cada tabuleiro (verde, amarelo, vermelho)
+                    if (i === 0) {
+                        ctxEcr.fillStyle = '#27ae60'; // Comida estragada verde
+                    } else if (i === 1) {
+                        ctxEcr.fillStyle = '#f1c40f'; // Creme amarelado bizarro
+                    } else {
+                        ctxEcr.fillStyle = '#c0392b'; // Carne vermelha viva de sangue
+                    }
+                    ctxEcr.fillRect(tx + 6, ty + 6, largTab - 12, altTab - 12);
+                }
+            }
+
+            // Camada de scanlines e brilho na imagem
+            ctxEcr.fillStyle = 'rgba(255,255,255,0.03)';
+            for (let i = 0; i < 256; i += 4) {
+                ctxEcr.fillRect(0, i, 512, 2);
+            }
+
+            const texturaEcr = new THREE.CanvasTexture(canvasEcr);
+            const materialEcr = new THREE.MeshStandardMaterial({
+                map: texturaEcr,
+                emissive: new THREE.Color(corTema),
+                emissiveMap: texturaEcr,
+                emissiveIntensity: 0.16, // Brilho de retroprojetor
+                roughness: 0.3,
+                metalness: 0.2
+            });
+
+            const ecrPlano = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 4.0), materialEcr);
+            ecrPlano.position.set(0, alturaBase + 2.2, 0.16); // Ligeiramente para a frente
+            painelGrupo.add(ecrPlano);
+
+            // TEXTO FLUTUANTE DE CABEÇALHO DO PAINEL (Ex: "Modo de História")
+            const canvasCabecalho = document.createElement('canvas');
+            canvasCabecalho.width = 512;
+            canvasCabecalho.height = 96;
+            const ctxCab = canvasCabecalho.getContext('2d');
+            ctxCab.clearRect(0, 0, 512, 96);
+            ctxCab.fillStyle = '#ffffff';
+            ctxCab.font = 'bold 36px sans-serif';
+            ctxCab.textAlign = 'center';
+            // Sombra para contraste extremo
+            ctxCab.shadowColor = '#000000';
+            ctxCab.shadowBlur = 6;
+            ctxCab.fillText(titulo, 256, 60);
+
+            const texturaCab = new THREE.CanvasTexture(canvasCabecalho);
+            const materialCab = new THREE.MeshBasicMaterial({ map: texturaCab, transparent: true });
+            const ecranCab = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), materialCab);
+            ecranCab.position.set(0, alturaBase + 4.9, 0.3); // Flutua logo acima do painel
+            painelGrupo.add(ecranCab);
+
+            // TEXTOS E BOTÕES DE ESTADO DO LOBBY NO PAINEL (Jogadores: 0/1, SEM SERVIDOR, PRONTO)
+            // Estes elementos na imagem aparecem no pilar e também sobrepostos. Vamos desenhar no ecrã.
+            ctxEcr.shadowBlur = 5;
+            ctxEcr.shadowColor = '#000000';
+
+            // Jogadores 0/1
+            ctxEcr.fillStyle = '#ffffff';
+            ctxEcr.font = 'bold 22px monospace';
+            ctxEcr.textAlign = 'center';
+            ctxEcr.fillText(rotuloJogadores, 256, 50);
+            ctxEcr.fillStyle = '#ffcc00';
+            ctxEcr.font = 'bold 28px monospace';
+            ctxEcr.fillText(numJogadores, 256, 85);
+
+            // Estado (SEM SERVIDOR / Próximo Turno em 3)
+            ctxEcr.fillStyle = '#e67e22';
+            ctxEcr.font = 'bold 24px monospace';
+            ctxEcr.fillText(estadoServer, 256, 140);
+
+            // Botão PRONTO verde brilhante
+            ctxEcr.fillStyle = '#2ecc71';
+            ctxEcr.font = 'black 34px sans-serif';
+            ctxEcr.fillText(prontoTxt, 256, 215);
+
+            texturaEcr.needsUpdate = true;
+
+            // Luz suave projetada no chão sob o andaime
+            const luzProjetada = new THREE.PointLight(corTema, 1.5, 9);
+            luzProjetada.position.set(0, alturaBase + 1, 1.5);
+            painelGrupo.add(luzProjetada);
+
+            painelGrupo.position.set(x, 0, z);
+            painelGrupo.rotation.y = rotY;
+            cena.add(painelGrupo);
+            texturasBillboard.push({ textura: texturaEcr, time: 0 });
+        }
+
+        // Cilindros Holográficos de Luz nos Portais de Espera (Exatamente como as colunas de luz da imagem)
+        function construirCilindrosDeLuzHolograficos() {
+            // Posicionamento real de 3 portais esquerdos (Laranja) e 3 direitos (Azul/Ciano)
+            const portais = [
+                // Portais Esquerdos (Laranja)
+                { x: -11, z: 4, cor: 0xff4d00 },
+                { x: -7, z: 2.5, cor: 0xff4d00 },
+                { x: -3, z: 1, cor: 0xff4d00 },
+
+                // Portais Direitos (Azul/Ciano)
+                { x: 3, z: 1, cor: 0x00c4ff },
+                { x: 7, z: 2.5, cor: 0x00c4ff },
+                { x: 11, z: 4, cor: 0x00c4ff }
+            ];
+
+            portais.forEach((p, idx) => {
+                const grupoPortal = new THREE.Group();
+
+                // 1. Cilindro Volumétrico de Luz Translúcido
+                // Usamos CylinderGeometry com as tampas abertas (openEnded=true)
+                const cilindroGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.6, 24, 1, true);
+                
+                // Material com gradiente de transparência para dar aspeto holográfico
+                const cilindroMat = new THREE.MeshBasicMaterial({
+                    color: p.cor,
+                    transparent: true,
+                    opacity: 0.18,
+                    side: THREE.DoubleSide,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const cilindro = new THREE.Mesh(cilindroGeo, cilindroMat);
+                cilindro.position.y = 0.8; // Metade da altura para assentar no chão
+                grupoPortal.add(cilindro);
+
+                // 2. Anéis luminosos de contorno (Chão e Topo do cilindro)
+                const anelChaoGeo = new THREE.RingGeometry(1.15, 1.22, 32);
+                const anelChaoMat = new THREE.MeshBasicMaterial({ color: p.cor, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+                
+                const anelChao = new THREE.Mesh(anelChaoGeo, anelChaoMat);
+                anelChao.rotation.x = -Math.PI / 2;
+                anelChao.position.y = 0.02;
+                grupoPortal.add(anelChao);
+
+                const anelTopo = anelChao.clone();
+                anelTopo.position.y = 1.6;
+                grupoPortal.add(anelTopo);
+
+                // 3. Pequeno brilho pontual no chão
+                const luzPonto = new THREE.PointLight(p.cor, 1.2, 3.5);
+                luzPonto.position.set(0, 0.1, 0);
+                grupoPortal.add(luzPonto);
+
+                // 4. PLACAS DE ESTADO 3D FLUTUANTES (Fiel à imagem de referência do Roblox)
+                // Vamos criar uma placa de texto 3D flutuante usando sprites
+                let linhasTexto = [];
+                let coresTexto = [];
+
+                if (idx === 0) { // Portal mais à esquerda (História Principal)
+                    linhasTexto = ["Jogadores:", "0 / 1", "SEM SERVIDOR", "PRONTO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#e67e22", "#2ecc71"];
+                } else if (idx === 1) { // Portal Médio Esquerdo
+                    linhasTexto = ["Jogadores:", "0 / 2", "SEM SERVIDOR", "PRONTO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#e67e22", "#2ecc71"];
+                } else if (idx === 2) { // Portal Próximo ao Centro Esquerdo
+                    linhasTexto = ["Jogadores:", "0 / 2", "SEM SERVIDOR", "PRONTO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#e67e22", "#2ecc71"];
+                } else if (idx === 3) { // Portal Próximo ao Centro Direito
+                    linhasTexto = ["Jogadores:", "0 / 2", "Próximo Turno em 9", "PRONTO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#00c4ff", "#2ecc71"];
+                } else if (idx === 4) { // Portal Médio Direito
+                    linhasTexto = ["Jogadores:", "1 / 2", "Próximo Turno em 6", "ESPERANDO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#00c4ff", "#f1c40f"]; // Esperando é Amarelo
+                } else { // Portal mais à direita
+                    linhasTexto = ["Jogadores:", "0 / 2", "SEM SERVIDOR", "PRONTO"];
+                    coresTexto = ["#ffffff", "#ffcc00", "#e67e22", "#2ecc71"];
+                }
+
+                const spriteTexto = criarPlacaTextoSprite(linhasTexto, coresTexto);
+                spriteTexto.position.set(0, 3.4, 0); // Flutua alto por cima do cilindro
+                grupoPortal.add(spriteTexto);
+                paineisTextoFlutuantes.push(spriteTexto);
+
+                grupoPortal.position.set(p.x, 0, p.z);
+                cena.add(grupoPortal);
+
+                // Guardar para animações (pulsação e flutuação)
+                cilindrosLuminosos.push({
+                    grupo: grupoPortal,
+                    cilindro: cilindro,
+                    cor: p.cor,
+                    faseOffset: Math.random() * Math.PI
+                });
+
+                // Criar sistema de faíscas/partículas verticais dentro do cilindro
+                criarParticulasPortal(p.x, p.z, p.cor);
+            });
+        }
+
+        // Criador de Placas de Texto Flutuantes Roblox-Style (Canvas em Sprite 3D)
+        function criarPlacaTextoSprite(linhas, cores) {
+            const canvasSp = document.createElement('canvas');
+            canvasSp.width = 256;
+            canvasSp.height = 128;
+            const ctxSp = canvasSp.getContext('2d');
+            ctxSp.clearRect(0, 0, 256, 128);
+
+            // Sombra para as letras terem legibilidade excelente em qualquer fundo
+            ctxSp.shadowColor = '#000000';
+            ctxSp.shadowBlur = 5;
+
+            // Desenhar linha a linha com a sua respetiva cor
+            const yInicio = 25;
+            const espacamento = 23;
+
+            linhas.forEach((linha, i) => {
+                ctxSp.fillStyle = cores[i] || '#ffffff';
+                
+                // Estilo diferente com base no tipo de texto
+                if (linha === "PRONTO") {
+                    ctxSp.font = 'black 20px "Courier New", Courier, monospace';
+                } else if (linha === "ESPERANDO") {
+                    ctxSp.font = 'black 20px "Courier New", Courier, monospace';
+                } else if (linha.includes("/")) {
+                    ctxSp.font = 'bold 18px sans-serif';
+                } else {
+                    ctxSp.font = 'bold 14px sans-serif';
+                }
+
+                ctxSp.textAlign = 'center';
+                ctxSp.fillText(linha, 128, yInicio + i * espacamento);
+            });
+
+            const texturaSp = new THREE.CanvasTexture(canvasSp);
+            const materialSp = new THREE.SpriteMaterial({
+                map: texturaSp,
+                transparent: true,
+                depthWrite: false
+            });
+
+            const sprite = new THREE.Sprite(materialSp);
+            sprite.scale.set(3.2, 1.6, 1.0);
+            return sprite;
+        }
+
+        // Sistema de Partículas dos Portais
+        function criarParticulasPortal(cx, cz, corHex) {
+            const contagem = 12;
+            const geo = new THREE.BufferGeometry();
+            const posições = [];
+            const velocidadesY = [];
+            const vidas = [];
+
+            for (let i = 0; i < contagem; i++) {
+                const angulo = Math.random() * Math.PI * 2;
+                const raio = Math.random() * 1.1;
+                const px = cx + Math.cos(angulo) * raio;
+                const pz = cz + Math.sin(angulo) * raio;
+                const py = Math.random() * 1.6;
+
+                posições.push(px, py, pz);
+                velocidadesY.push(0.01 + Math.random() * 0.015);
+                vidas.push(Math.random());
+            }
+
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(posições, 3));
+
+            // Textura circular macia para as partículas
+            const canvasP = document.createElement('canvas');
+            canvasP.width = 16; canvasP.height = 16;
+            const ctxP = canvasP.getContext('2d');
+            const rGrad = ctxP.createRadialGradient(8, 8, 0, 8, 8, 8);
+            rGrad.addColorStop(0, '#ffffff');
+            rGrad.addColorStop(0.3, '#ffffff');
+            rGrad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctxP.fillStyle = rGrad;
+            ctxP.fillRect(0, 0, 16, 16);
+            const texturaP = new THREE.CanvasTexture(canvasP);
+
+            const matP = new THREE.PointsMaterial({
+                color: corHex,
+                size: 0.18,
+                transparent: true,
+                opacity: 0.8,
+                blending: THREE.AdditiveBlending,
+                map: texturaP,
+                depthWrite: false
+            });
+
+            const sistemaParticulas = new THREE.Points(geo, matP);
+            cena.add(sistemaParticulas);
+
+            particulas.push({
+                sistema: sistemaParticulas,
+                velY: velocidadesY,
+                vida: vidas,
+                cx: cx,
+                cz: cz
+            });
+        }
+
+        // --- SISTEMA DE ILUMINAÇÃO GERAL ---
+
+        function construirLuzesAmbiente() {
+            // Luz geral muito fraca do céu noturno (azul marinho escuro)
+            luzAmbiente = new THREE.AmbientLight(0x0e0e18, 0.35);
+            cena.add(luzAmbiente);
+
+            // Luz direcional simulando o luar azulado frio por trás dos painéis
+            luzDirecionalLuar = new THREE.DirectionalLight(0x1a2135, 0.45);
+            luzDirecionalLuar.position.set(-15, 30, -25);
+            luzDirecionalLuar.castShadow = true;
+            luzDirecionalLuar.shadow.mapSize.width = 1024;
+            luzDirecionalLuar.shadow.mapSize.height = 1024;
+            cena.add(luzDirecionalLuar);
+        }
+
+        // Lanterna de Mão que acompanha a Câmara do Utilizador
+        function construirLanternaCamara() {
+            lanterna = new THREE.SpotLight(0xfff9e0, 2.4, 42, Math.PI / 4.8, 0.6, 0.5);
+            lanterna.castShadow = true;
+            lanterna.shadow.mapSize.width = 1024;
+            lanterna.shadow.mapSize.height = 1024;
+            lanterna.shadow.bias = -0.001;
+            cena.add(lanterna);
+            cena.add(lanterna.target);
+        }
+
+        // --- INTERATIVIDADE E CONTROLOS DE MOVIMENTO ---
+
+        function configurarControlosEReceptores() {
+            // 1. Rotação do mapa via arraste do mouse/dedo
+            window.addEventListener('mousedown', (e) => {
+                if (e.button === 0) { // Clique esquerdo
+                    ratoPremido = true;
+                    posicaoAnteriorRato = { x: e.clientX, y: e.clientY };
+                }
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!ratoPremido) return;
+                const deltaMove = {
+                    x: e.clientX - posicaoAnteriorRato.x,
+                    y: e.clientY - posicaoAnteriorRato.y
+                };
+
+                controlosAlvo.rotY -= deltaMove.x * 0.004;
+                // Limitar rotação vertical para não entrar debaixo do chão
+                controlosAlvo.rotX = Math.max(-0.55, Math.min(0.05, controlosAlvo.rotX - deltaMove.y * 0.004));
+
+                posicaoAnteriorRato = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mouseup', () => { ratoPremido = false; });
+            window.addEventListener('mouseleave', () => { ratoPremido = false; });
+
+            // 2. Toque Móvel
+            window.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    ratoPremido = true;
+                    posicaoAnteriorRato = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!ratoPremido || e.touches.length !== 1) return;
+                const deltaMove = {
+                    x: e.touches[0].clientX - posicaoAnteriorRato.x,
+                    y: e.touches[0].clientY - posicaoAnteriorRato.y
+                };
+                controlosAlvo.rotY -= deltaMove.x * 0.006;
+                controlosAlvo.rotX = Math.max(-0.55, Math.min(0.05, controlosAlvo.rotX - deltaMove.y * 0.006));
+                posicaoAnteriorRato = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }, { passive: true });
+
+            window.addEventListener('touchend', () => { ratoPremido = false; });
+
+            // 3. Zoom pelo scroll do rato
+            window.addEventListener('wheel', (e) => {
+                controlosAlvo.zoom = Math.max(12, Math.min(60, controlosAlvo.zoom + e.deltaY * 0.035));
+            }, { passive: true });
+
+            // 4. Captura de teclas para andar pelo pátio
+            window.addEventListener('keydown', (e) => {
+                teclasPremidas[e.key.toLowerCase()] = true;
+
+                // Atalho F - Lanterna
+                if (e.key.toLowerCase() === 'f') {
+                    alternarLanterna();
+                }
+                // Atalho R - Alternar Névoa
+                if (e.key.toLowerCase() === 'r') {
+                    alternarNevoeiro();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                teclasPremidas[e.key.toLowerCase()] = false;
+            });
+
+            window.addEventListener('resize', redimensionarEcrã);
+        }
+
+        // Ativa/Desativa o nevoeiro de terror
+        function alternarNevoeiro() {
+            const aviso = document.getElementById('aviso-zona');
+            if (nevoeiro.density > 0.03) {
+                // Modo Normal
+                nevoeiro.density = 0.022;
+                nevoeiro.color.setHex(0x040406);
+                cena.background.setHex(0x040406);
+                aviso.innerHTML = `<i class="fa-solid fa-cloud"></i> <span>NÉVOA DO PÁTIO DISSIPADA</span>`;
+            } else {
+                // Modo Névoa Espessa de Terror
+                nevoeiro.density = 0.05;
+                nevoeiro.color.setHex(0x180404); // Névoa avermelhada tenebrosa
+                cena.background.setHex(0x180404);
+                aviso.innerHTML = `<i class="fa-solid fa-cloud-showers-heavy text-red-500"></i> <span>AVISO: SINAL DE NÉVOA DE TERROR ATIVO</span>`;
+            }
+        }
+
+        // Liga/Desliga a lanterna com indicação visual no HUD
+        function alternarLanterna() {
+            const painelLanterna = document.getElementById('status-lanterna');
+            if (lanterna.intensity > 0) {
+                lanterna.intensity = 0;
+                painelLanterna.innerHTML = `<i class="fa-solid fa-lightbulb text-zinc-600"></i> <span>LANTERNA DESLIGADA (F)</span>`;
+                painelLanterna.className = "bg-zinc-950/80 border border-zinc-800 px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2 text-zinc-500 backdrop-blur-sm";
+            } else {
+                lanterna.intensity = 2.4;
+                painelLanterna.innerHTML = `<i class="fa-solid fa-lightbulb text-yellow-400 animate-pulse"></i> <span>LANTERNA LIGADA (F)</span>`;
+                painelLanterna.className = "bg-yellow-500/10 border border-yellow-500/30 px-3 py-2 rounded-lg text-xs flex items-center justify-center gap-2 text-yellow-400 font-semibold backdrop-blur-sm";
+            }
+        }
+
+        // Andar pelo pátio com o teclado (Controlos de Câmara tipo Espectador de Lobby)
+        function processarMovimentoUtilizador() {
+            const velAndamento = 0.3;
+            const emFrente = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), controlosAlvo.rotY);
+            const lateralDir = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), controlosAlvo.rotY);
+
+            let moveu = false;
+
+            if (teclasPremidas['w'] || teclasPremidas['arrowup']) {
+                controlosAlvo.posX += emFrente.x * velAndamento;
+                controlosAlvo.posZ += emFrente.z * velAndamento;
+                moveu = true;
+            }
+            if (teclasPremidas['s'] || teclasPremidas['arrowdown']) {
+                controlosAlvo.posX -= emFrente.x * velAndamento;
+                controlosAlvo.posZ -= emFrente.z * velAndamento;
+                moveu = true;
+            }
+            if (teclasPremidas['a'] || teclasPremidas['arrowleft']) {
+                controlosAlvo.posX -= lateralDir.x * velAndamento;
+                controlosAlvo.posZ -= lateralDir.z * velAndamento;
+                moveu = true;
+            }
+            if (teclasPremidas['d'] || teclasPremidas['arrowright']) {
+                controlosAlvo.posX += lateralDir.x * velAndamento;
+                controlosAlvo.posZ += lateralDir.z * velAndamento;
+                moveu = true;
+            }
+
+            // Limites rígidos do pátio para não andar infinitamente pelo vazio
+            controlosAlvo.posX = Math.max(-21, Math.min(21, controlosAlvo.posX));
+            controlosAlvo.posZ = Math.max(-13, Math.min(18, controlosAlvo.posZ));
+
+            if (moveu) {
+                verificarProximidadeDasFilas(controlosAlvo.posX, controlosAlvo.posZ);
+            }
+        }
+
+        // Altera o HUD dinamicamente se o utilizador estiver em cima de um portal de fila
+        function verificarProximidadeDasFilas(x, z) {
+            const aviso = document.getElementById('aviso-zona');
+            
+            // Portais esquerdos
+            const dEsq = Math.sqrt((x - (-7))**2 + (z - 2.5)**2);
+            // Portais direitos
+            const dDir = Math.sqrt((x - 7)**2 + (z - 2.5)**2);
+
+            if (dEsq < 2.5) {
+                aviso.innerHTML = `<i class="fa-solid fa-gamepad text-orange-500 animate-bounce"></i> <span class="text-orange-400 font-bold">[ZONA DE ESPERA - MODO HISTÓRIA] - AGUARDANDO ADVERSÁRIO</span>`;
+            } else if (dDir < 2.5) {
+                aviso.innerHTML = `<i class="fa-solid fa-skull text-blue-400 animate-bounce"></i> <span class="text-blue-400 font-bold">[ZONA DE ESPERA - MEDO SEM FIM] - TURNO A INICIAR</span>`;
+            } else {
+                aviso.innerHTML = `<i class="fa-solid fa-shoe-prints text-zinc-400"></i> <span class="text-zinc-400">A ANDAR PELO PÁTIO DO LOBBY</span>`;
+            }
+        }
+
+        // Reposiciona a Câmara de Volta ao Centro
+        function reposicionarCamara() {
+            controlosAlvo.rotX = -0.15;
+            controlosAlvo.rotY = 0;
+            controlosAlvo.zoom = 28;
+            controlosAlvo.posX = 0;
+            controlosAlvo.posZ = 5;
+            document.getElementById('aviso-zona').innerHTML = `<span>VISÃO DA CÂMARA REINICIADA</span>`;
+        }
+
+        // Alternar a hora do dia (noite escura vs fim de tarde assustador)
+        function mudarHoraLobby() {
+            if (luzAmbiente.color.getHex() === 0x0e0e18) {
+                // Mudar para Fim de tarde sangrento (avermelhado)
+                luzAmbiente.color.setHex(0x2a1410);
+                luzDirecionalLuar.color.setHex(0xff3300);
+                nevoeiro.color.setHex(0x1a0705);
+                cena.background.setHex(0x1a0705);
+            } else {
+                // Retornar ao Padrão Noite Escura do Roblox original
+                luzAmbiente.color.setHex(0x0e0e18);
+                luzDirecionalLuar.color.setHex(0x1a2135);
+                nevoeiro.color.setHex(0x040406);
+                cena.background.setHex(0x040406);
+            }
+        }
+
+        // Ajustar perspetiva ao redimensionar
+        function redimensionarEcrã() {
+            camara.aspect = window.innerWidth / window.innerHeight;
+            camara.updateProjectionMatrix();
+            renderizador.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Interpolação suave dos controlos de câmara (Lerp)
+        function atualizarPosicaoCamara() {
+            controlos.rotX += (controlosAlvo.rotX - controlos.rotX) * 0.08;
+            controlos.rotY += (controlosAlvo.rotY - controlos.rotY) * 0.08;
+            controlos.zoom += (controlosAlvo.zoom - controlos.zoom) * 0.08;
+            controlos.posX += (controlosAlvo.posX - controlos.posX) * 0.08;
+            controlos.posZ += (controlosAlvo.posZ - controlos.posZ) * 0.08;
+
+            const anguloY = controlos.rotY;
+            const anguloX = Math.PI / 2 - controlos.rotX;
+
+            const offset = new THREE.Vector3(
+                controlos.zoom * Math.sin(anguloX) * Math.sin(anguloY),
+                controlos.zoom * Math.cos(anguloX) + 1.8, // Altura acima do solo
+                controlos.zoom * Math.sin(anguloX) * Math.cos(anguloY)
+            );
+
+            const pontoAlvoOlhar = new THREE.Vector3(controlos.posX, 1.2, controlos.posZ);
+            camara.position.copy(pontoAlvoOlhar).add(offset);
+            camara.lookAt(pontoAlvoOlhar);
+
+            // Lanterna de mão segue a câmara
+            if (lanterna) {
+                lanterna.position.copy(camara.position);
+                const direcaoOlhar = new THREE.Vector3(0, 0, -5).applyQuaternion(camara.quaternion).add(camara.position);
+                lanterna.target.position.copy(direcaoOlhar);
+            }
+        }
+
+        // --- LOOP DE FRAME DA ANIMAÇÃO (60 FPS) ---
+
+        function executarLoopAnimacao() {
+            requestAnimationFrame(executarLoopAnimacao);
+
+            const tempo = Date.now() * 0.001;
+
+            // 1. Processar teclado de andamento
+            processarMovimentoUtilizador();
+
+            // 2. Atualizar posição suavizada da câmara
+            atualizarPosicaoCamara();
+
+            // 3. Animação de pulsação dos Cilindros Holográficos de luz dos Portais
+            cilindrosLuminosos.forEach((cData) => {
+                const escalaFator = 1.0 + Math.sin(tempo * 3.5 + cData.faseOffset) * 0.06;
+                cData.cilindro.scale.set(escalaFator, 1, escalaFator);
+                cData.cilindro.material.opacity = 0.16 + Math.sin(tempo * 3.5 + cData.faseOffset) * 0.04;
+            });
+
+            // 4. Flutuação suave dos Sprites de Texto Flutuante
+            paineisTextoFlutuantes.forEach((sprite, idx) => {
+                sprite.position.y = 3.3 + Math.sin(tempo * 2 + idx) * 0.08;
+            });
+
+            // 5. Atualização da física vertical das faíscas nos portais
+            particulas.forEach((pData) => {
+                const pos = pData.sistema.geometry.attributes.position.array;
+                const len = pos.length;
+
+                for (let i = 1; i < len; i += 3) {
+                    pos[i] += pData.velY[(i-1)/3]; // Sobe no eixo Y
+                    pData.vida[(i-1)/3] += 0.008;
+
+                    // Se subir muito ou passar o tempo de vida, reseta em baixo no chão do portal
+                    if (pos[i] > 1.65 || pData.vida[(i-1)/3] >= 1.0) {
+                        pos[i] = 0.05;
+                        pData.vida[(i-1)/3] = 0;
+                        const angulo = Math.random() * Math.PI * 2;
+                        const raio = Math.random() * 1.1;
+                        pos[i-1] = pData.cx + Math.cos(angulo) * raio;
+                        pos[i+1] = pData.cz + Math.sin(angulo) * raio;
+                    }
+                }
+                pData.sistema.geometry.attributes.position.needsUpdate = true;
+            });
+
+            // 6. Animação dos candeeiros de rua (efeito de luz a piscar instável com falha)
+            postesLuz.forEach((poste) => {
+                poste.tempoPiscar -= 0.016;
+                if (poste.tempoPiscar <= 0) {
+                    const randomico = Math.random();
+                    if (randomico > 0.88) { // Pisca e desliga rapidamente
+                        poste.luz.intensity = 0.15;
+                        poste.bulbo.color.setHex(0x3a3322);
+                        poste.tempoPiscar = 0.08 + Math.random() * 0.15;
+                    } else if (randomico > 0.7) { // Apaga totalmente por instantes
+                        poste.luz.intensity = 0;
+                        poste.bulbo.color.setHex(0x151515);
+                        poste.tempoPiscar = 0.05 + Math.random() * 0.1;
+                    } else { // Restaura luz normal
+                        poste.luz.intensity = poste.intensidadeOriginal;
+                        poste.bulbo.color.setHex(0xfff0c4);
+                        poste.tempoPiscar = 3 + Math.random() * 5; // Longa pausa sem falha
+                    }
+                }
+            });
+
+            // 7. Renderizar Frame
+            renderizador.render(cena, camara);
+        }
+    </script>
+</body>
+</html>

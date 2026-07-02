@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+<title>CamaleomGame — Hide &amp; Seek</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body onclick="initAudioOnFirstInteraction()">
+
+<!-- Elementos de Áudio -->
+<audio id="bg-audio" preload="auto"></audio>
+<audio id="sfx-walk" preload="auto" loop></audio>
+<audio id="sfx-shoot" preload="auto"></audio>
+
+<!-- ════════ MUSIC WIDGET ════════ -->
+<div id="music-container">
+  <div id="music-toggle-btn" onclick="toggleMusicPanel(event)" title="Música">
+    <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6zm-2 16c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>
+  </div>
+  <div id="music-panel" onclick="event.stopPropagation()">
+    <div class="music-title-container">
+      <div id="track-title" class="music-title-scroll">Iniciando áudio...</div>
+    </div>
+    <div class="music-controls">
+      <button class="music-mini-btn" id="play-pause-btn" onclick="togglePlayPause()">Tocar</button>
+      <button class="music-mini-btn" onclick="playNextTrack()">Pular</button>
+    </div>
+    <div class="volume-container">
+      <span>🔊</span>
+      <input type="range" class="volume-slider" id="volume-control" min="0" max="1" step="0.05" value="0.15" oninput="changeVolume(this.value)">
+      <span id="volume-percentage">15%</span>
+    </div>
+    <div id="audio-status-log">Aguardando...</div>
+  </div>
+</div>
+
+<!-- ════════ LOBBY LAYER ════════ -->
+<div id="lobby-layer">
+  <!-- Splash -->
+  <div id="splash-screen" onclick="dismissSplash()">
+    <img src="1000120438.png" alt="Camaleom" id="splash-image" onerror="this.style.display='none'">
+    <div id="splash-loader"><div id="splash-loader-bar"></div></div>
+    <div id="splash-notice">Toca para entrar</div>
+  </div>
+
+  <!-- ════ LOBBY INNER: painel personagem + menus ════ -->
+  <div id="lobby-inner">
+
+    <!-- ── Painel do Personagem (direita) ── -->
+    <div id="char-panel">
+      <div id="char-canvas-wrap">
+        <canvas id="char-canvas"></canvas>
+      </div>
+      <svg id="char-border-svg" viewBox="0 0 330 460" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="trapGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <linearGradient id="trapEdgeGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%"   stop-color="rgba(240,84,35,0.9)"/>
+            <stop offset="100%" stop-color="rgba(240,84,35,0.2)"/>
+          </linearGradient>
+        </defs>
+        <!-- Borda glow -->
+        <path d="M 319,26 Q 319,10 301,14 L 59,67 Q 48,69 48,79 L 48,401 Q 48,411 59,413 L 301,448 Q 319,450 319,434 Z"
+              fill="none" stroke="rgba(240,84,35,0.55)" stroke-width="1.8" filter="url(#trapGlow)"/>
+        <!-- Borda nítida -->
+        <path d="M 319,26 Q 319,10 301,14 L 59,67 Q 48,69 48,79 L 48,401 Q 48,411 59,413 L 301,448 Q 319,450 319,434 Z"
+              fill="none" stroke="rgba(255,183,0,0.18)" stroke-width="0.7"/>
+        <!-- Destaque aresta direita (pivô) -->
+        <line x1="319" y1="26" x2="319" y2="434"
+              stroke="rgba(240,84,35,0.75)" stroke-width="2" filter="url(#trapGlow)"/>
+      </svg>
+    </div>
+
+    <!-- ── Seção de Menus ── -->
+    <div id="menu-section">
+
+    <!-- Menu Principal -->
+    <div id="main-menu" class="container">
+      <h1>HIDE &amp; SEEK</h1>
+      <p class="subtitle">Camaleom — Selva Infinita</p>
+      <div class="input-group">
+        <label>Seu nickname</label>
+        <input type="text" id="player-name" placeholder="Digite seu nick..." value="Soldier_99" maxlength="24">
+      </div>
+      <div class="buttons">
+        <!-- Servidor Público — destaque especial -->
+        <button onclick="openMapaLobby()" style="
+          background:linear-gradient(135deg,#7c3aed,#4338ca);
+          color:#fff;border:none;
+          box-shadow:0 4px 20px rgba(124,58,237,0.45);
+          position:relative;overflow:hidden;
+        ">
+          🌐 Servidor Público
+          <span style="display:block;font-size:.7rem;font-weight:400;opacity:.8;margin-top:2px;">Matchmaking instantâneo • Entrar a qualquer hora</span>
+        </button>
+        <button class="secondary-btn" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;box-shadow:0 4px 15px rgba(16,185,129,0.3);" onclick="showScreen('solo-screen')">🤖 Solo vs Bots</button>
+        <button onclick="showScreen('create-room-screen')">Criar Sala Privada</button>
+        <button class="secondary-btn" onclick="fetchRooms()">Explorar Salas</button>
+      </div>
+    </div>
+
+    <!-- Criar Sala -->
+    <div id="create-room-screen" class="hidden container">
+      <h2>Configurar Arena</h2>
+      <div class="form-group">
+        <label>Nome da Sala</label>
+        <input type="text" id="room-name" placeholder="Ex: Arena Selva" value="Arena Selva">
+      </div>
+      <div class="form-group">
+        <label>Tipo de Acesso</label>
+        <select id="room-privacy" onchange="togglePasswordField()">
+          <option value="public">Público 🔓</option>
+          <option value="private">Privado 🔒</option>
+        </select>
+      </div>
+      <div class="form-group hidden" id="password-group">
+        <label>Senha</label>
+        <input type="password" id="room-password" placeholder="Senha de entrada">
+      </div>
+      <div class="form-group">
+        <label>Máximo de Jogadores (2–20)</label>
+        <input type="number" id="max-players" min="2" max="20" value="10">
+      </div>
+      <div class="form-group">
+        <label>Tempo de Preparação (segundos)</label>
+        <input type="number" id="hide-time" min="10" max="120" value="30">
+      </div>
+      <div class="form-group">
+        <label>Tempo do Buscador (segundos)</label>
+        <input type="number" id="seek-time" min="30" max="600" value="180">
+      </div>
+      <div class="form-group">
+        <label>Limite do Mundo — distância mínima</label>
+        <div class="sl-row">
+          <input type="range" id="bounds-min-sl" min="50" max="500" step="10" value="100">
+          <span id="bounds-min-val">100m</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Limite do Mundo — distância máxima</label>
+        <div class="sl-row">
+          <input type="range" id="bounds-max-sl" min="200" max="2000" step="50" value="500">
+          <span id="bounds-max-val">500m</span>
+        </div>
+      </div>
+      <p style="font-size:.78rem;color:var(--text-muted);margin:0 0 10px;">Os jogadores não poderão sair além desse raio.</p>
+      <div class="buttons row-buttons">
+        <button class="secondary-btn" onclick="showScreen('main-menu')">Voltar</button>
+        <button onclick="createRoom()">Criar Sala</button>
+      </div>
+    </div>
+
+    <!-- Solo vs Bots -->
+    <div id="solo-screen" class="hidden container">
+      <h2 style="margin-bottom:4px;">Solo vs Bots</h2>
+      <p class="subtitle" style="margin-bottom:16px;">Você é um escondedor contra IAs</p>
+      <div class="form-group">
+        <label>Dificuldade da IA</label>
+        <select id="sp-difficulty">
+          <option value="easy">Fácil — IA lenta</option>
+          <option value="medium" selected>Médio — IA equilibrada</option>
+          <option value="hard">Difícil — IA agressiva</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Quantidade de bots escondedores</label>
+        <div class="slider-container">
+          <input type="range" id="sp-hider-bots" min="1" max="10" value="3" oninput="document.getElementById('sp-hider-bots-val').textContent=this.value">
+          <span id="sp-hider-bots-val">3</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Quantidade de bots buscadores</label>
+        <div class="slider-container">
+          <input type="range" id="sp-seeker-bots" min="1" max="5" value="1" oninput="document.getElementById('sp-seeker-bots-val').textContent=this.value">
+          <span id="sp-seeker-bots-val">1</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Tempo para esconder (segundos)</label>
+        <input type="number" id="sp-hide-time" value="30" min="10" max="120">
+      </div>
+      <div class="form-group">
+        <label>Tempo do buscador (segundos)</label>
+        <input type="number" id="sp-seek-time" value="120" min="30" max="600">
+      </div>
+      <div class="form-group">
+        <label>Flash de revelação (intervalo em segundos)</label>
+        <input type="number" id="sp-flash-interval" value="20" min="5" max="90">
+      </div>
+      <div class="form-group">
+        <label>Limite do Mundo (raio em m)</label>
+        <div class="slider-container">
+          <input type="range" id="sp-bounds" min="50" max="500" value="120" step="10" oninput="document.getElementById('sp-bounds-val').textContent=this.value+'m'">
+          <span id="sp-bounds-val">120m</span>
+        </div>
+      </div>
+      <div class="buttons row-buttons">
+        <button class="secondary-btn" onclick="showScreen('main-menu')">Voltar</button>
+        <button onclick="startSoloGame()">▶ Iniciar Partida</button>
+      </div>
+    </div>
+
+    <!-- Explorar Salas -->
+    <div id="join-room-screen" class="hidden container">
+      <h2>Salas Disponíveis</h2>
+      <div id="room-list-container" class="room-list">
+        <p style="color:var(--text-muted);font-size:.9rem;">Conectando ao servidor...</p>
+      </div>
+      <div class="buttons">
+        <button onclick="fetchRooms()">🔄 Atualizar</button>
+        <button class="secondary-btn" onclick="showScreen('main-menu')">Voltar</button>
+      </div>
+    </div>
+
+    <!-- Lobby de Espera -->
+    <div id="waiting-lobby" class="hidden container">
+      <span id="lobby-room-name-display" style="font-size:.82rem;color:var(--text-muted);letter-spacing:.5px;">Arena: ...</span>
+      <h2>Aguardando Jogadores</h2>
+      <div id="players-list-container" class="players-list"></div>
+      <div class="probability-box">
+        <h3>Chances de Papel:</h3>
+        <div class="prob-bar">
+          <div id="prob-bar-hider" class="prob-fill-hider" style="width:90%"></div>
+          <div id="prob-bar-seeker" class="prob-fill-seeker" style="width:10%"></div>
+        </div>
+        <div class="prob-labels">
+          <div class="prob-label-item"><span class="dot-hider"></span><span>Escondedor: <strong id="prob-hider" style="color:#10b981">90%</strong></span></div>
+          <div class="prob-label-item"><span class="dot-seeker"></span><span>Buscador: <strong id="prob-seeker" style="color:var(--primary)">10%</strong></span></div>
+        </div>
+      </div>
+      <div class="buttons row-buttons">
+        <button class="secondary-btn" onclick="leaveRoom()">Sair</button>
+        <button id="start-game-btn" class="hidden" onclick="requestStartGame()">▶ Iniciar Partida</button>
+      </div>
+    </div>
+
+  </div><!-- /menu-section -->
+  </div><!-- /lobby-inner -->
+</div>
+
+<!-- ════════ SINGLEPLAYER OVERLAYS ════════ -->
+<div id="sp-timer" class="hidden">
+  <div id="sp-timer-phase">Esconder</div>
+  <div id="sp-timer-time">0:30</div>
+</div>
+<div id="sp-hiders-badge" class="hidden">🟢 <span id="sp-hiders-count">0</span> restantes</div>
+
+<div id="camo-qte-overlay" class="hidden">
+  <div class="qte-panel">
+    <h3>🦎 Camuflagem</h3>
+    <p>Pare o marcador na zona verde — 3 acertos seguidos</p>
+    <div id="camo-qte-track">
+      <div id="camo-qte-zone"></div>
+      <div id="camo-qte-marker"></div>
+    </div>
+    <div class="qte-hits">
+      <span id="camo-qte-hit-1">●</span>
+      <span id="camo-qte-hit-2">●</span>
+      <span id="camo-qte-hit-3">●</span>
+    </div>
+    <div class="buttons" style="margin-top:0;">
+      <button id="camo-qte-btn" class="primary-btn" style="margin-bottom:6px;background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 15px rgba(16,185,129,0.3);">PARAR</button>
+      <button id="camo-qte-cancel" class="secondary-btn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div id="sp-flash-overlay"></div>
+<div id="sp-flash-warn" class="hidden">⚡ Flash em <span id="sp-flash-cd">3</span>s</div>
+
+<div id="sp-end-overlay" class="hidden">
+  <div id="sp-end-inner">
+    <h2 id="sp-end-title">🌿 Vitória!</h2>
+    <p id="sp-end-sub">Você sobreviveu!</p>
+    <div id="sp-end-stats"></div>
+    <button id="sp-end-back" class="primary-btn">Voltar ao menu</button>
+  </div>
+</div>
+
+<!-- ════ JOGO 3D ════ -->
+<div id="game-layer">
+  <canvas id="c"></canvas>
+
+  <!-- Boneco HUD: boneco do jogador visível na partida -->
+  <div id="boneco-hud"><canvas id="boneco-hud-canvas"></canvas></div>
+
+  <!-- HUD -->
+  <div class="hud">
+    seed: <b id="hud-seed">—</b><br>
+    x: <span id="hud-x">0</span> z: <span id="hud-z">0</span><br>
+    fps: <span id="hud-fps">0</span>
+  </div>
+  <div id="role-badge">👤 —</div>
+  <div id="cross"></div>
+  <div id="hit-indicator"></div>
+
+  <!-- Joystick -->
+  <div id="joystick-container" class="hidden">
+    <div id="joystick-stick"></div>
+  </div>
+
+  <!-- Botão pular -->
+  <button id="jump-btn" class="hidden">↑</button>
+
+  <!-- Botão de pose -->
+  <button id="pose-btn" class="hidden" onclick="window.togglePosePanel && window.togglePosePanel()">🧍</button>
+
+  <!-- Painel de poses -->
+  <div id="pose-panel" class="hidden">
+    <button class="pose-btn-opt ativa" id="pose-opt-empe"    onclick="window.selectPose && window.selectPose('EmPe')">🧍 Em Pé</button>
+    <button class="pose-btn-opt"       id="pose-opt-sentando" onclick="window.selectPose && window.selectPose('Sentando')">🪑 Sentado</button>
+    <button class="pose-btn-opt"       id="pose-opt-deitando" onclick="window.selectPose && window.selectPose('Deitando')">🛌 Deitado</button>
+  </div>
+
+  <!-- Botão câmera/atirar -->
+  <div id="fire-button-container" class="hidden">
+    <div id="fire-button">🔫</div>
+  </div>
+
+  <!-- Botão Camuflagem (SP + MP) -->
+  <button id="camo-btn" class="hidden">🦎</button>
+
+  <!-- Botão 3ª pessoa (MP) — orbita em torno da cabeça -->
+  <button id="third-person-btn" class="hidden" title="Câmera 3ª pessoa (orbita a cabeça)">🎥</button>
+
+  <!-- Botão Visão do Buscador (SP + MP) -->
+  <button id="seeker-view-btn" class="hidden">👀</button>
+  <div id="seeker-view-indicator" class="hidden">
+    <span id="seeker-view-idx">#1/1</span>
+    <span id="seeker-cycle">
+      <button id="seeker-prev">◀</button>
+      <button id="seeker-next">▶</button>
+    </span>
+    <button id="seeker-exit" style="background:rgba(255,60,60,0.2);border:1px solid rgba(255,60,60,0.4);color:#ff6060;border-radius:4px;padding:2px 6px;cursor:pointer;font-size:12px;">✕</button>
+  </div>
+
+  <!-- Engrenagem -->
+  <button id="settings-btn" class="hidden">⚙</button>
+
+  <!-- Painel configurações HUD -->
+  <div id="settings-panel" class="hidden">
+    <div id="settings-inner">
+      <h3>⚙ Configurar HUD</h3>
+
+      <b>Joystick</b>
+      <label>Posição X</label>
+      <div class="sl-row"><input type="range" id="joy-x-sl" min="0.05" max="0.45" step="0.01"><span id="joy-x-val"></span></div>
+      <label>Posição Y</label>
+      <div class="sl-row"><input type="range" id="joy-y-sl" min="0.35" max="0.95" step="0.01"><span id="joy-y-val"></span></div>
+      <label>Tamanho</label>
+      <div class="sl-row"><input type="range" id="joy-sz-sl" min="0.08" max="0.22" step="0.01"><span id="joy-sz-val"></span></div>
+
+      <div class="sep"></div>
+      <b class="red">Botão Câmera</b>
+      <label>Posição X</label>
+      <div class="sl-row"><input type="range" id="lk-x-sl" min="0.55" max="0.97" step="0.01"><span id="lk-x-val"></span></div>
+      <label>Posição Y</label>
+      <div class="sl-row"><input type="range" id="lk-y-sl" min="0.30" max="0.95" step="0.01"><span id="lk-y-val"></span></div>
+      <label>Tamanho</label>
+      <div class="sl-row"><input type="range" id="lk-sz-sl" min="0.08" max="0.25" step="0.01"><span id="lk-sz-val"></span></div>
+
+      <div class="sep"></div>
+      <b>Tamanhos dos Botões</b>
+      <label>Botão Atirar (px)</label>
+      <div class="sl-row"><input type="range" id="fire-sz-sl" min="50" max="130" step="4" value="80"><span id="fire-sz-val">80px</span></div>
+      <label>Botão Pular (px)</label>
+      <div class="sl-row"><input type="range" id="jump-sz-sl" min="40" max="110" step="4" value="64"><span id="jump-sz-val">64px</span></div>
+
+      <button id="edit-mode-btn">👆 Arrastar botões na tela</button>
+
+      <div class="btn-row">
+        <button id="btn-save">💾 Salvar</button>
+        <button id="btn-reset">↩ Padrão</button>
+        <button id="btn-close">✕ Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WS status -->
+<div id="ws-status" class="err">● offline</div>
+
+<!-- ════════════════════════════════
+     SCRIPTS
+════════════════════════════════ -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<!-- ── Áudio e Playlist ── -->
+<script src="audio.js"></script>
+
+<!-- ── WebSocket + Lobby ── -->
+<script src="lobby.js"></script>
+
+<!-- ── Motor 3D (Three.js) ── -->
+<script type="module" src="engine.js"></script>
+
+<!-- ── Preview do Personagem no Lobby ── -->
+<script type="module" src="char-preview.js"></script>
+
+<!-- ── Módulo Singleplayer ── -->
+<script type="module" src="singleplayer.js"></script>
+
+<!-- ── HUD do Multiplayer (timer, camuflagem, 3ª pessoa, espectador) ── -->
+<script src="mp-hud.js"></script>
+
+</body>
+</html>

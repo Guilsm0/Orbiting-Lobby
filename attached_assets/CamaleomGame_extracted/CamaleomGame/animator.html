@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editor de Animação R9 — Keyframes + Câmeras + Animações Globais</title>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --panel: #1e1e30;
+            --text: #ddd;
+            --accent: #4a90d9;
+            --input-bg: #2a2a3d;
+            --border: #333;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #111;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            color: var(--text);
+        }
+        #canvas-container { flex: 1; min-height: 0; position: relative; }
+        canvas { display: block; }
+
+        /* ── Biblioteca de animações (overlay superior) ── */
+        #anim-library {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #1e1e30ee;
+            padding: 7px 14px;
+            border-radius: 40px;
+            border: 1px solid #3a3a55;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            flex-wrap: wrap;
+            max-width: calc(100vw - 20px);
+        }
+        #anim-library .lib-label {
+            font-size: 0.72em;
+            color: #888;
+            white-space: nowrap;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .anim-preset-btn {
+            padding: 5px 11px;
+            border-radius: 20px;
+            border: 1px solid #444;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.75em;
+            background: #2a2a3d;
+            color: #ccc;
+            transition: 0.18s;
+            white-space: nowrap;
+        }
+        .anim-preset-btn:hover { background: #3a3a55; color: #fff; }
+        .anim-preset-btn.active { background: #ff6d00; border-color: #ff6d00; color: #fff; box-shadow: 0 0 10px rgba(255,109,0,0.4); }
+        .anim-preset-btn.unsaved { border-color: #f5c518; }
+        #btnSaveAnim {
+            padding: 5px 12px;
+            border-radius: 20px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.75em;
+            background: linear-gradient(135deg,#10b981,#059669);
+            color: #fff;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+        #btnSaveAnim:hover { background: linear-gradient(135deg,#059669,#047857); }
+        #btnSaveAnim:disabled { opacity: 0.45; pointer-events: none; }
+        #animSaveStatus {
+            font-size: 0.72em;
+            color: #6ee7b7;
+            min-width: 50px;
+            white-space: nowrap;
+        }
+        .lib-sep { width: 1px; height: 20px; background: #444; flex-shrink: 0; }
+
+        /* ── Navlinks ── */
+        #nav-links {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            z-index: 10;
+            display: flex;
+            gap: 6px;
+        }
+        #nav-links a {
+            background: #3a3a55cc;
+            color: #fff;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 0.75em;
+            text-decoration: none;
+        }
+
+        /* ── Camera type badge ── */
+        #cam-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            z-index: 10;
+            background: #1e1e30cc;
+            border: 1px solid #444;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 0.73em;
+            color: #aaa;
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        #cam-badge span { display: flex; align-items: center; gap: 5px; }
+        .cam-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+        .cam-dot.c1 { background: #00aaff; }
+        .cam-dot.c3 { background: #ff6600; }
+
+        /* ── Editor panel (bottom) ── */
+        #editor-panel {
+            height: 220px;
+            background: var(--panel);
+            border-top: 2px solid #333;
+            display: flex;
+            flex-direction: column;
+            padding: 8px 16px;
+            gap: 6px;
+            overflow-y: auto;
+        }
+        .controls-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.78em;
+            background: #3a3a55;
+            color: #fff;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+        button:hover { background: #4a4a65; }
+        button.primary { background: #4caf50; }
+        button.primary:hover { background: #5cbf62; }
+        button.danger { background: #f44336; }
+        button.danger:hover { background: #e53935; }
+        button.export { background: #ff9800; }
+        button.export:hover { background: #fb8c00; }
+        button:disabled { opacity: 0.5; pointer-events: none; }
+        button.active { background: #2196f3; }
+
+        .part-chip { background: #2a2a3d; border: 1px solid #444; }
+        .part-chip.active { background: #ff6600; border-color: #ff6600; }
+        .part-chip.cam1p-chip { border-color: #0077bb; }
+        .part-chip.cam1p-chip.active { background: #0088cc; border-color: #00aaff; }
+        .part-chip.cam3p-chip { border-color: #994400; }
+        .part-chip.cam3p-chip.active { background: #cc5500; border-color: #ff6600; }
+        .gizmo-mode.active { background: #4caf50; }
+
+        #transform-readout {
+            font-family: monospace;
+            font-size: 0.75em;
+            color: #9fe3a0;
+        }
+        .timeline-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+        }
+        #timeline {
+            flex: 1;
+            height: 24px;
+            background: #2a2a3d;
+            border-radius: 12px;
+            position: relative;
+            cursor: pointer;
+            border: 1px solid #444;
+        }
+        #timeline-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 12px;
+            width: 0%;
+            transition: width 0.05s linear;
+        }
+        .keyframe-marker {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%,-50%);
+            width: 10px;
+            height: 10px;
+            background: #ffcc00;
+            border: 2px solid #000;
+            border-radius: 50%;
+            cursor: pointer;
+            z-index: 2;
+        }
+        .keyframe-marker.selected { background: #ff6600; box-shadow: 0 0 8px #ff6600; }
+        #time-display { font-family: monospace; font-size: 0.9em; min-width: 70px; }
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: #fff;
+            padding: 8px 18px;
+            border-radius: 30px;
+            font-size: 0.85em;
+            z-index: 200;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+        #toast.show { opacity: 1; }
+
+        /* Indicador de tipo de câmera ativa na animação */
+        #anim-cam-badge {
+            position: absolute;
+            bottom: 230px;
+            right: 12px;
+            z-index: 10;
+            background: #1e1e30cc;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 0.73em;
+            border: 1px solid #555;
+            backdrop-filter: blur(6px);
+            display: none;
+        }
+
+        @media (max-width: 750px) {
+            #editor-panel { height: auto; max-height: 45vh; }
+            #anim-library { top: auto; bottom: calc(45vh + 10px); left: 50%; transform: translateX(-50%); }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <!-- Navegação -->
+        <div id="nav-links">
+            <a href="index.html">🎮 Jogo</a>
+            <a href="editor.html">📐 Editor de Forma</a>
+        </div>
+
+        <!-- Biblioteca de animações (overlay topo) -->
+        <div id="anim-library">
+            <span class="lib-label">ANIMAÇÕES</span>
+            <div class="lib-sep"></div>
+            <button class="anim-preset-btn" data-name="idle">💤 Idle</button>
+            <button class="anim-preset-btn" data-name="walk">🚶 Andar</button>
+            <button class="anim-preset-btn" data-name="run">🏃 Correr</button>
+            <button class="anim-preset-btn" data-name="shoot">🔫 Atirar</button>
+            <button class="anim-preset-btn" data-name="jump">⬆️ Pular</button>
+            <button class="anim-preset-btn" data-name="crouch">🧎 Agachar</button>
+            <div class="lib-sep"></div>
+            <button id="btnSaveAnim" disabled>💾 Salvar</button>
+            <span id="animSaveStatus"></span>
+        </div>
+
+        <!-- Badge legenda câmeras -->
+        <div id="cam-badge">
+            <span><span class="cam-dot c1"></span>📷 1ª pessoa</span>
+            <span><span class="cam-dot c3"></span>🎬 3ª pessoa</span>
+        </div>
+
+        <!-- Badge câmera ativa na animação atual -->
+        <div id="anim-cam-badge"></div>
+    </div>
+
+    <div id="editor-panel">
+        <div class="controls-row">
+            <button id="btnPlay">▶️ Play</button>
+            <button id="btnStop">⏹️ Stop</button>
+            <button id="btnLoop" class="active">🔁 Loop</button>
+            <span id="time-display">0.00 / 2.00</span>
+            <button id="btnAddKey" class="primary">➕ Keyframe</button>
+            <button id="btnDelKey" class="danger">🗑️ Del</button>
+            <button id="btnExportJSON" class="export">💾 Exportar JSON</button>
+            <button id="btnImportJSON">📂 Importar JSON</button>
+            <button id="btnCopyCode">📋 Copiar Código</button>
+            <input type="file" id="importFile" accept=".json" style="display:none;">
+        </div>
+        <div class="timeline-container">
+            <span>0s</span>
+            <div id="timeline">
+                <div id="timeline-fill" style="width:0%"></div>
+            </div>
+            <span id="duration-label">2s</span>
+        </div>
+        <div class="controls-row" id="partChips"></div>
+        <div class="controls-row" id="modeButtons">
+            <button id="modeTranslate" class="gizmo-mode active">↔️ Mover</button>
+            <button id="modeRotate" class="gizmo-mode">🔄 Girar</button>
+            <button id="modeScale" class="gizmo-mode">⤢ Escalar</button>
+            <button id="btnResetPart">↺ Resetar</button>
+        </div>
+        <div class="controls-row">
+            <span id="transform-readout">pos: 0.00, 0.00, 0.00 · rot: 0°, 0°, 0°</span>
+        </div>
+    </div>
+    <div id="toast">Mensagem</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+        // ─────────────────────────────────
+        // SCENE SETUP
+        // ─────────────────────────────────
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#2b2b2b');
+        scene.fog = new THREE.Fog('#2b2b2b', 6, 28);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.3, 50);
+        camera.position.set(5, 3.8, 7.5);
+        camera.lookAt(0, 1.6, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1.6, 0);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.12;
+        controls.minDistance = 2;
+        controls.maxDistance = 20;
+        controls.maxPolarAngle = Math.PI * 0.82;
+        controls.minPolarAngle = 0.05;
+        controls.update();
+
+        // TransformControls
+        const transformControls = new TransformControls(camera, renderer.domElement);
+        transformControls.setSpace('local');
+        transformControls.size = 0.9;
+        scene.add(transformControls.getHelper ? transformControls.getHelper() : transformControls);
+
+        transformControls.addEventListener('dragging-changed', () => {
+            controls.enabled = !transformControls.dragging;
+        });
+        transformControls.addEventListener('objectChange', () => {
+            if (!isPlaying) updateReadout();
+        });
+
+        // Luzes
+        scene.add(new THREE.AmbientLight('#c8c8d0', 2.2));
+        const keyLight = new THREE.DirectionalLight('#ffffff', 4.0);
+        keyLight.position.set(0, 5, 7);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.near = 0.3; keyLight.shadow.camera.far = 40;
+        keyLight.shadow.camera.left = -8; keyLight.shadow.camera.right = 8;
+        keyLight.shadow.camera.top = 8; keyLight.shadow.camera.bottom = -2;
+        keyLight.shadow.bias = -0.0003; keyLight.shadow.normalBias = 0.012;
+        scene.add(keyLight);
+        scene.add(new THREE.DirectionalLight('#e0e0ff', 0.9).position.set(-3, 1.5, -2));
+        scene.add(new THREE.DirectionalLight('#ffffff', 0.7).position.set(0, 1.5, -5));
+
+        // Chão / grid
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(24, 24),
+            new THREE.MeshStandardMaterial({ color: '#3d3d50', roughness: 0.8, metalness: 0.05 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.02;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        scene.add(new THREE.PolarGridHelper(11, 32, 22, 128, '#555570', '#44445a'));
+
+        const r9Mat = new THREE.MeshStandardMaterial({ color: '#D8D8D8', roughness: 0.9, metalness: 0 });
+
+        // ─────────────────────────────────
+        // PERSONAGEM
+        // ─────────────────────────────────
+        const rootGroup = new THREE.Group();
+        scene.add(rootGroup);
+        let leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, head, torso;
+
+        const m = {
+            headDiam:0.62, headH:0.48, headPX:0, headPY:0.69, headPZ:0,
+            torsoW:0.92, torsoH:1.1, torsoD:0.43, torsoPX:0, torsoPY:-0.1, torsoPZ:0,
+            armLW:0.48, armLH:1.1, armLD:0.4, armLPX:-0.66, armLPY:-0.1, armLPZ:0,
+            armRW:0.48, armRH:1.1, armRD:0.4, armRPX:0.66, armRPY:-0.1, armRPZ:0,
+            legLW:0.45, legLH:1.1, legLD:0.45, legLPX:-0.23, legLPY:-1.15, legLPZ:0,
+            legRW:0.45, legRH:1.1, legRD:0.45, legRPX:0.23, legRPY:-1.15, legRPZ:0,
+        };
+
+        function buildCharacter() {
+            while (rootGroup.children.length > 0) rootGroup.remove(rootGroup.children[0]);
+            torso = new THREE.Mesh(new THREE.BoxGeometry(m.torsoW, m.torsoH, m.torsoD), r9Mat);
+            torso.castShadow = torso.receiveShadow = true;
+            torso.position.set(m.torsoPX, m.torsoPY, m.torsoPZ);
+            rootGroup.add(torso);
+
+            head = new THREE.Mesh(new THREE.CylinderGeometry(m.headDiam/2, m.headDiam/2, m.headH, 32), r9Mat);
+            head.castShadow = head.receiveShadow = true;
+            head.position.set(m.headPX, m.headPY, m.headPZ);
+            rootGroup.add(head);
+
+            leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(m.armLPX, m.armLPY + m.armLH/2, m.armLPZ);
+            rootGroup.add(leftArmPivot);
+            const aL = new THREE.Mesh(new THREE.BoxGeometry(m.armLW, m.armLH, m.armLD), r9Mat);
+            aL.castShadow = aL.receiveShadow = true; aL.position.set(0, -m.armLH/2, 0);
+            leftArmPivot.add(aL);
+
+            rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(m.armRPX, m.armRPY + m.armRH/2, m.armRPZ);
+            rootGroup.add(rightArmPivot);
+            const aR = new THREE.Mesh(new THREE.BoxGeometry(m.armRW, m.armRH, m.armRD), r9Mat);
+            aR.castShadow = aR.receiveShadow = true; aR.position.set(0, -m.armRH/2, 0);
+            rightArmPivot.add(aR);
+
+            leftLegPivot = new THREE.Group();
+            leftLegPivot.position.set(m.legLPX, m.legLPY + m.legLH/2, m.legLPZ);
+            rootGroup.add(leftLegPivot);
+            const lL = new THREE.Mesh(new THREE.BoxGeometry(m.legLW, m.legLH, m.legLD), r9Mat);
+            lL.castShadow = lL.receiveShadow = true; lL.position.set(0, -m.legLH/2, 0);
+            leftLegPivot.add(lL);
+
+            rightLegPivot = new THREE.Group();
+            rightLegPivot.position.set(m.legRPX, m.legRPY + m.legRH/2, m.legRPZ);
+            rootGroup.add(rightLegPivot);
+            const lR = new THREE.Mesh(new THREE.BoxGeometry(m.legRW, m.legRH, m.legRD), r9Mat);
+            lR.castShadow = lR.receiveShadow = true; lR.position.set(0, -m.legRH/2, 0);
+            rightLegPivot.add(lR);
+
+            const lowestFoot = Math.min(m.legLPY - m.legLH/2, m.legRPY - m.legRH/2);
+            rootGroup.position.y = -lowestFoot;
+        }
+        buildCharacter();
+
+        // ─────────────────────────────────
+        // PROXIES DE CÂMERA (visíveis na cena com gizmo)
+        // ─────────────────────────────────
+
+        // Geometria de câmera simples: esfera + cone de direção
+        function makeCamProxy(color, label) {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.SphereGeometry(0.10, 10, 10),
+                new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 })
+            );
+            group.add(body);
+            // Cone indicando direção (frente = -Z em Three.js)
+            const cone = new THREE.Mesh(
+                new THREE.ConeGeometry(0.045, 0.18, 8),
+                new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.75 })
+            );
+            cone.rotation.x = Math.PI / 2; // aponta para -Z
+            cone.position.z = -0.16;
+            group.add(cone);
+            // Eixos de orientação (pequenos)
+            const axes = new THREE.AxesHelper(0.18);
+            axes.material.depthTest = false;
+            group.add(axes);
+            // Label em sprite (canvas)
+            const canvas2d = document.createElement('canvas');
+            canvas2d.width = 80; canvas2d.height = 40;
+            const ctx = canvas2d.getContext('2d');
+            ctx.clearRect(0,0,80,40);
+            ctx.font = '28px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 40, 20);
+            const tex = new THREE.CanvasTexture(canvas2d);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+            sprite.scale.set(0.35, 0.175, 1);
+            sprite.position.y = 0.22;
+            group.add(sprite);
+            return group;
+        }
+
+        // 📷 Câmera 1ª Pessoa (azul)
+        const cam1pProxy = makeCamProxy('#00aaff', '📷');
+        cam1pProxy.position.set(0, rootGroup.position.y + m.headPY, 0);
+        scene.add(cam1pProxy);
+
+        // 🎬 Câmera 3ª Pessoa (laranja) — começa à frente do personagem olhando para ele
+        const cam3pProxy = makeCamProxy('#ff6600', '🎬');
+        cam3pProxy.position.set(0, rootGroup.position.y + m.headPY + 0.3, 2.8);
+        cam3pProxy.rotation.y = Math.PI; // olhando para o personagem
+        scene.add(cam3pProxy);
+
+        // Proxy da câmera do editor (para gizmo visível sem travar a órbita)
+        const cameraProxy = new THREE.Group();
+        cameraProxy.position.copy(camera.position);
+        cameraProxy.rotation.copy(camera.rotation);
+        // Pequeno marcador visual (sutil, wireframe)
+        const camEditorMesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.08),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true, depthTest: false })
+        );
+        cameraProxy.add(camEditorMesh);
+        scene.add(cameraProxy);
+
+        // ─────────────────────────────────
+        // SINCRONIZAR COM BONECO DO SERVIDOR
+        // ─────────────────────────────────
+        async function syncBonecoFromServer() {
+            if (!location.protocol.startsWith('http')) return;
+            try {
+                const res = await fetch(`${location.protocol}//${location.host}/boneco.json`, { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                for (const k of Object.keys(m)) {
+                    if (typeof data[k] === 'number') m[k] = data[k];
+                }
+                buildCharacter();
+                // reposiciona proxies de câmera para o novo tamanho do personagem
+                cam1pProxy.position.set(0, rootGroup.position.y + m.headPY, 0);
+                cam3pProxy.position.set(0, rootGroup.position.y + m.headPY + 0.3, 2.8);
+                console.log('✅ Boneco sincronizado.');
+            } catch (err) {
+                console.warn('⚠️ Sem servidor, usando padrão.', err);
+            }
+        }
+
+        // ─────────────────────────────────
+        // SISTEMA DE PARTES ANIMÁVEIS
+        // ─────────────────────────────────
+        const BODY_PARTS = [
+            { id:'root',  label:'🧍 Raiz',       obj:()=>rootGroup },
+            { id:'head',  label:'👤 Cabeça',     obj:()=>head },
+            { id:'torso', label:'🟩 Tronco',     obj:()=>torso },
+            { id:'armL',  label:'💪 Braço Esq',  obj:()=>leftArmPivot },
+            { id:'armR',  label:'💪 Braço Dir',  obj:()=>rightArmPivot },
+            { id:'legL',  label:'🦵 Perna Esq',  obj:()=>leftLegPivot },
+            { id:'legR',  label:'🦵 Perna Dir',  obj:()=>rightLegPivot },
+        ];
+        const CAM_PARTS = [
+            { id:'cam1p', label:'📷 1ª Pessoa', obj:()=>cam1pProxy, cls:'cam1p-chip' },
+            { id:'cam3p', label:'🎬 3ª Pessoa', obj:()=>cam3pProxy, cls:'cam3p-chip' },
+            { id:'camera', label:'🎥 Editor',    obj:()=>cameraProxy, cls:'' },
+        ];
+        const ALL_PARTS = [...BODY_PARTS, ...CAM_PARTS];
+        const FIELDS = ['px','py','pz','rx','ry','rz'];
+        function keyFor(id, f) { return `${id}_${f}`; }
+        function getPartObject(id) {
+            const p = ALL_PARTS.find(p => p.id === id);
+            return p ? p.obj() : null;
+        }
+        const poseKeys = [];
+        for (const p of ALL_PARTS) for (const f of FIELDS) poseKeys.push(keyFor(p.id, f));
+
+        let activePartId = 'root';
+        let gizmoMode = 'translate';
+
+        function getCurrentPose() {
+            const pose = {};
+            for (const p of ALL_PARTS) {
+                const o = p.obj();
+                if (!o) continue;
+                pose[keyFor(p.id,'px')] = o.position.x;
+                pose[keyFor(p.id,'py')] = o.position.y;
+                pose[keyFor(p.id,'pz')] = o.position.z;
+                pose[keyFor(p.id,'rx')] = o.rotation.x;
+                pose[keyFor(p.id,'ry')] = o.rotation.y;
+                pose[keyFor(p.id,'rz')] = o.rotation.z;
+            }
+            return pose;
+        }
+
+        // ─────────────────────────────────
+        // ANIMATION ENGINE
+        // ─────────────────────────────────
+        let keyframes = [];
+        let DURATION = 2.0;
+        let currentTime = 0;
+        let isPlaying = false;
+        let loop = true;
+        let selectedKeyframeIndex = -1;
+        let restPose = null;
+        // Guarda posição da câmera órbita antes de animar
+        let savedCameraPos = null;
+        let savedCameraRot = null;
+        let savedControlsTarget = null;
+
+        function applyPose(values) {
+            for (const p of BODY_PARTS) {
+                const o = p.obj();
+                if (!o) continue;
+                o.position.set(
+                    values[keyFor(p.id,'px')] ?? o.position.x,
+                    values[keyFor(p.id,'py')] ?? o.position.y,
+                    values[keyFor(p.id,'pz')] ?? o.position.z
+                );
+                o.rotation.set(
+                    values[keyFor(p.id,'rx')] ?? 0,
+                    values[keyFor(p.id,'ry')] ?? 0,
+                    values[keyFor(p.id,'rz')] ?? 0
+                );
+            }
+            // câmeras proxy
+            for (const cp of CAM_PARTS) {
+                const o = cp.obj();
+                if (!o) continue;
+                const vx = values[keyFor(cp.id,'px')];
+                if (vx === undefined) continue;
+                o.position.set(vx, values[keyFor(cp.id,'py')], values[keyFor(cp.id,'pz')]);
+                o.rotation.set(
+                    values[keyFor(cp.id,'rx')] ?? 0,
+                    values[keyFor(cp.id,'ry')] ?? 0,
+                    values[keyFor(cp.id,'rz')] ?? 0
+                );
+            }
+        }
+
+        function interpolatePose(kf1, kf2, t) {
+            const res = {};
+            for (const key of poseKeys) {
+                const a = kf1.values[key] ?? 0;
+                const b = kf2.values[key] ?? 0;
+                res[key] = a + (b - a) * t;
+            }
+            return res;
+        }
+
+        function getPoseAtTime(time) {
+            if (keyframes.length === 0) return { ...restPose };
+            let before = null, after = null;
+            for (const kf of keyframes) {
+                if (kf.time <= time) before = kf;
+                else if (kf.time > time && !after) after = kf;
+            }
+            if (!before && !after) return { ...keyframes[0].values };
+            if (!before) return { ...keyframes[0].values };
+            if (!after) return { ...before.values };
+            if (Math.abs(before.time - time) < 0.0001) return { ...before.values };
+            const t = (time - before.time) / (after.time - before.time);
+            return interpolatePose(before, after, t);
+        }
+
+        function updateReadout() {
+            const o = getPartObject(activePartId);
+            if (!o) return;
+            const rd = v => (v * 180 / Math.PI).toFixed(0);
+            const label = ALL_PARTS.find(p => p.id === activePartId)?.label || activePartId;
+            document.getElementById('transform-readout').textContent =
+                `${label} · pos: ${o.position.x.toFixed(2)}, ${o.position.y.toFixed(2)}, ${o.position.z.toFixed(2)} · rot: ${rd(o.rotation.x)}°, ${rd(o.rotation.y)}°, ${rd(o.rotation.z)}°`;
+        }
+
+        // ── Timeline ──
+        const timeline = document.getElementById('timeline');
+        const timelineFill = document.getElementById('timeline-fill');
+        const timeDisplay = document.getElementById('time-display');
+
+        function renderTimeline() {
+            timeline.querySelectorAll('.keyframe-marker').forEach(el => el.remove());
+            keyframes.forEach((kf, idx) => {
+                const marker = document.createElement('div');
+                marker.className = 'keyframe-marker' + (idx === selectedKeyframeIndex ? ' selected' : '');
+                marker.style.left = (kf.time / DURATION * 100) + '%';
+                marker.title = `Keyframe ${idx+1} (${kf.time.toFixed(2)}s)`;
+                marker.addEventListener('click', (e) => { e.stopPropagation(); selectKeyframe(idx); });
+                timeline.appendChild(marker);
+            });
+            timelineFill.style.width = (currentTime / DURATION * 100) + '%';
+            timeDisplay.textContent = `${currentTime.toFixed(2)} / ${DURATION.toFixed(2)}`;
+            document.getElementById('duration-label').textContent = DURATION.toFixed(1) + 's';
+        }
+
+        function selectKeyframe(idx) {
+            selectedKeyframeIndex = idx;
+            if (idx >= 0 && idx < keyframes.length) {
+                currentTime = keyframes[idx].time;
+                applyPose(keyframes[idx].values);
+                updateReadout();
+                renderTimeline();
+            }
+        }
+
+        function addKeyframe() {
+            const pose = getCurrentPose();
+            keyframes = keyframes.filter(kf => Math.abs(kf.time - currentTime) > 0.001);
+            keyframes.push({ time: currentTime, values: { ...pose } });
+            keyframes.sort((a, b) => a.time - b.time);
+            selectedKeyframeIndex = keyframes.findIndex(kf => Math.abs(kf.time - currentTime) < 0.001);
+            renderTimeline();
+            markUnsaved();
+            showToast('➕ Keyframe adicionado em ' + currentTime.toFixed(2) + 's');
+        }
+
+        function deleteKeyframe() {
+            if (selectedKeyframeIndex >= 0 && selectedKeyframeIndex < keyframes.length) {
+                keyframes.splice(selectedKeyframeIndex, 1);
+                selectedKeyframeIndex = -1;
+                renderTimeline();
+                markUnsaved();
+            }
+        }
+
+        timeline.addEventListener('click', (e) => {
+            if (e.target.classList.contains('keyframe-marker')) return;
+            const rect = timeline.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            currentTime = ratio * DURATION;
+            selectedKeyframeIndex = -1;
+            if (!isPlaying) { applyPose(getPoseAtTime(currentTime)); updateReadout(); }
+            renderTimeline();
+        });
+
+        let lastFrameTime = performance.now();
+
+        function playAnimation(timestamp) {
+            if (!isPlaying) return;
+            const dt = (timestamp - lastFrameTime) / 1000;
+            lastFrameTime = timestamp;
+            currentTime += dt;
+            if (currentTime >= DURATION) {
+                if (loop) {
+                    currentTime %= DURATION;
+                } else {
+                    currentTime = DURATION;
+                    isPlaying = false;
+                    document.getElementById('btnPlay').textContent = '▶️ Play';
+                    transformControls.enabled = true;
+                    transformControls.visible = true;
+                    // ── Retorna câmera do editor à posição anterior ──
+                    restorePreviousCamera();
+                    return;
+                }
+            }
+            const pose = getPoseAtTime(currentTime);
+            applyPose(pose);
+            updateReadout();
+            renderTimeline();
+            requestAnimationFrame(playAnimation);
+        }
+
+        function savePreviousCamera() {
+            savedCameraPos = camera.position.clone();
+            savedCameraRot = camera.rotation.clone();
+            savedControlsTarget = controls.target.clone();
+        }
+
+        function restorePreviousCamera() {
+            if (!savedCameraPos) return;
+            camera.position.copy(savedCameraPos);
+            camera.rotation.copy(savedCameraRot);
+            controls.target.copy(savedControlsTarget);
+            controls.update();
+            showToast('📷 Câmera restaurada');
+        }
+
+        function startPlayback() {
+            if (isPlaying || keyframes.length === 0) { showToast('⚠️ Adicione keyframes primeiro'); return; }
+            savePreviousCamera();
+            isPlaying = true;
+            transformControls.enabled = false;
+            transformControls.visible = false;
+            document.getElementById('btnPlay').textContent = '⏸️ Pause';
+            lastFrameTime = performance.now();
+            requestAnimationFrame(playAnimation);
+        }
+
+        function stopPlayback() {
+            isPlaying = false;
+            transformControls.enabled = true;
+            transformControls.visible = true;
+            document.getElementById('btnPlay').textContent = '▶️ Play';
+            currentTime = 0;
+            selectedKeyframeIndex = -1;
+            restorePreviousCamera();
+            renderTimeline();
+        }
+
+        // ── Seleção de parte + modo do gizmo ──
+        function renderPartChips() {
+            const el = document.getElementById('partChips');
+            el.innerHTML = '';
+            for (const p of ALL_PARTS) {
+                const btn = document.createElement('button');
+                const extraCls = ('cls' in p) ? p.cls : '';
+                btn.className = 'part-chip' + (p.id === activePartId ? ' active' : '') + (extraCls ? ' ' + extraCls : '');
+                btn.textContent = p.label;
+                btn.addEventListener('click', () => selectPart(p.id));
+                el.appendChild(btn);
+            }
+        }
+
+        function selectPart(id) {
+            activePartId = id;
+            const obj = getPartObject(id);
+            if (obj) transformControls.attach(obj);
+            // Escala desativada para câmeras
+            const isCam = CAM_PARTS.some(c => c.id === id);
+            if (isCam && gizmoMode === 'scale') setGizmoMode('translate');
+            renderPartChips();
+            renderModeButtons();
+            updateReadout();
+        }
+
+        function setGizmoMode(mode) {
+            const isCam = CAM_PARTS.some(c => c.id === activePartId);
+            if (mode === 'scale' && isCam) return;
+            gizmoMode = mode;
+            transformControls.setMode(mode);
+            renderModeButtons();
+        }
+
+        function renderModeButtons() {
+            const isCam = CAM_PARTS.some(c => c.id === activePartId);
+            document.getElementById('modeTranslate').classList.toggle('active', gizmoMode === 'translate');
+            document.getElementById('modeRotate').classList.toggle('active', gizmoMode === 'rotate');
+            const scaleBtn = document.getElementById('modeScale');
+            scaleBtn.classList.toggle('active', gizmoMode === 'scale');
+            scaleBtn.disabled = isCam;
+        }
+
+        document.getElementById('modeTranslate').addEventListener('click', () => setGizmoMode('translate'));
+        document.getElementById('modeRotate').addEventListener('click', () => setGizmoMode('rotate'));
+        document.getElementById('modeScale').addEventListener('click', () => setGizmoMode('scale'));
+
+        document.getElementById('btnResetPart').addEventListener('click', () => {
+            const o = getPartObject(activePartId);
+            if (!o || !restPose) return;
+            o.position.set(
+                restPose[keyFor(activePartId,'px')] ?? o.position.x,
+                restPose[keyFor(activePartId,'py')] ?? o.position.y,
+                restPose[keyFor(activePartId,'pz')] ?? o.position.z
+            );
+            o.rotation.set(
+                restPose[keyFor(activePartId,'rx')] ?? 0,
+                restPose[keyFor(activePartId,'ry')] ?? 0,
+                restPose[keyFor(activePartId,'rz')] ?? 0
+            );
+            updateReadout();
+        });
+
+        // ── Botões de controle ──
+        document.getElementById('btnPlay').addEventListener('click', () => {
+            if (isPlaying) {
+                isPlaying = false;
+                transformControls.enabled = true;
+                transformControls.visible = true;
+                document.getElementById('btnPlay').textContent = '▶️ Play';
+            } else {
+                startPlayback();
+            }
+        });
+        document.getElementById('btnStop').addEventListener('click', stopPlayback);
+        document.getElementById('btnLoop').addEventListener('click', function() {
+            loop = !loop;
+            this.classList.toggle('active', loop);
+        });
+        document.getElementById('btnAddKey').addEventListener('click', addKeyframe);
+        document.getElementById('btnDelKey').addEventListener('click', deleteKeyframe);
+
+        // ─────────────────────────────────
+        // BIBLIOTECA DE ANIMAÇÕES (servidor)
+        // ─────────────────────────────────
+        let activeAnimName = null;
+        let serverAnimations = {};
+        let hasUnsavedChanges = false;
+
+        const PRESET_NAMES = ['idle','walk','run','shoot','jump','crouch'];
+        const PRESET_LABELS = {
+            idle:'💤 Idle', walk:'🚶 Andar', run:'🏃 Correr',
+            shoot:'🔫 Atirar', jump:'⬆️ Pular', crouch:'🧎 Agachar'
+        };
+
+        async function loadAnimationsFromServer() {
+            if (!location.protocol.startsWith('http')) return;
+            try {
+                const res = await fetch(`${location.protocol}//${location.host}/animations.json`, { cache: 'no-store' });
+                if (!res.ok) return;
+                serverAnimations = await res.json();
+                console.log('✅ Animações carregadas:', Object.keys(serverAnimations));
+            } catch (e) {
+                console.warn('⚠️ Sem animações do servidor.', e);
+            }
+        }
+
+        function loadAnimationIntoEditor(name) {
+            const anim = serverAnimations[name];
+            if (!anim) { showToast(`⚠️ Animação "${name}" não encontrada`); return; }
+            activeAnimName = name;
+            DURATION = anim.duration || 2.0;
+            loop = !!anim.loop;
+            document.getElementById('btnLoop').classList.toggle('active', loop);
+            keyframes = (anim.keyframes || []).map(kf => ({ time: kf.time, values: { ...kf.values } }));
+            keyframes.sort((a, b) => a.time - b.time);
+            selectedKeyframeIndex = -1;
+            currentTime = 0;
+            if (keyframes.length > 0) applyPose(getPoseAtTime(0));
+            hasUnsavedChanges = false;
+            document.getElementById('btnSaveAnim').disabled = false;
+            updateAnimLibUI();
+            renderTimeline();
+            showToast(`📂 "${PRESET_LABELS[name] || name}" carregada`);
+            // badge da câmera da animação
+            const camBadge = document.getElementById('anim-cam-badge');
+            if (anim.camera && anim.camera !== 'none') {
+                const lbl = anim.camera === 'cam1p' ? '📷 1ª Pessoa' : '🎬 3ª Pessoa';
+                camBadge.textContent = `Câmera: ${lbl}`;
+                camBadge.style.display = 'block';
+            } else {
+                camBadge.style.display = 'none';
+            }
+        }
+
+        function updateAnimLibUI() {
+            document.querySelectorAll('.anim-preset-btn').forEach(btn => {
+                const name = btn.dataset.name;
+                btn.classList.toggle('active', name === activeAnimName);
+                btn.classList.toggle('unsaved', name === activeAnimName && hasUnsavedChanges);
+            });
+            const saveBtn = document.getElementById('btnSaveAnim');
+            const status = document.getElementById('animSaveStatus');
+            if (!activeAnimName) {
+                saveBtn.disabled = true;
+                status.textContent = '';
+            } else {
+                saveBtn.disabled = false;
+                saveBtn.textContent = `💾 Salvar "${PRESET_LABELS[activeAnimName] || activeAnimName}"`;
+                status.textContent = hasUnsavedChanges ? '● editada' : '✓ salva';
+                status.style.color = hasUnsavedChanges ? '#f5c518' : '#6ee7b7';
+            }
+        }
+
+        function markUnsaved() {
+            if (activeAnimName) {
+                hasUnsavedChanges = true;
+                updateAnimLibUI();
+            }
+        }
+
+        async function saveAnimationToServer() {
+            if (!activeAnimName) return;
+            const camPref = serverAnimations[activeAnimName]?.camera || 'cam3p';
+            const payload = {
+                name: activeAnimName,
+                duration: DURATION,
+                loop,
+                camera: camPref,
+                keyframes: keyframes.map(kf => ({ time: kf.time, values: { ...kf.values } }))
+            };
+            const status = document.getElementById('animSaveStatus');
+            try {
+                if (location.protocol.startsWith('http')) {
+                    status.textContent = '⏳ salvando…';
+                    const res = await fetch(`${location.protocol}//${location.host}/animations.json`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const json = await res.json();
+                    if (!json.ok) throw new Error(json.error);
+                    serverAnimations[activeAnimName] = payload;
+                    hasUnsavedChanges = false;
+                    updateAnimLibUI();
+                    showToast(`✅ "${PRESET_LABELS[activeAnimName] || activeAnimName}" salva no servidor!`);
+                } else {
+                    // Sem servidor: exporta JSON
+                    exportJSON();
+                    showToast('⚠️ Sem servidor — JSON exportado.');
+                }
+            } catch (e) {
+                status.textContent = '❌ erro';
+                showToast('❌ Erro ao salvar: ' + e.message);
+            }
+        }
+
+        // Vincula botões da biblioteca
+        document.querySelectorAll('.anim-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (hasUnsavedChanges && activeAnimName) {
+                    if (!confirm(`Você tem mudanças não salvas em "${PRESET_LABELS[activeAnimName]}". Descartar?`)) return;
+                }
+                loadAnimationIntoEditor(btn.dataset.name);
+            });
+        });
+        document.getElementById('btnSaveAnim').addEventListener('click', saveAnimationToServer);
+
+        // ─────────────────────────────────
+        // TOAST
+        // ─────────────────────────────────
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            clearTimeout(t._timeout);
+            t._timeout = setTimeout(() => t.classList.remove('show'), 2200);
+        }
+
+        // ─────────────────────────────────
+        // EXPORTAÇÃO / IMPORTAÇÃO JSON
+        // ─────────────────────────────────
+        function exportJSON() {
+            const data = { duration: DURATION, loop, keyframes: keyframes.map(kf => ({ time: kf.time, values: kf.values })) };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = (activeAnimName ? `anim_${activeAnimName}` : 'animacao_r9') + '.json';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast('💾 JSON exportado!');
+        }
+
+        function importJSON(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!data.keyframes || !Array.isArray(data.keyframes)) throw new Error('Formato inválido');
+                    if (typeof data.duration === 'number') DURATION = data.duration;
+                    if (typeof data.loop === 'boolean') { loop = data.loop; document.getElementById('btnLoop').classList.toggle('active', loop); }
+                    keyframes = data.keyframes.map(kf => ({ time: kf.time, values: { ...kf.values } }));
+                    keyframes.sort((a, b) => a.time - b.time);
+                    selectedKeyframeIndex = -1; currentTime = 0;
+                    if (keyframes.length > 0) applyPose(getPoseAtTime(0));
+                    renderTimeline();
+                    markUnsaved();
+                    showToast('📂 Animação importada!');
+                } catch (err) {
+                    showToast('❌ Erro ao importar: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function copyCode() {
+            const lines = ['// Animação R9 exportada', 'const keyframes = ['];
+            keyframes.forEach((kf, i) => {
+                lines.push('  {');
+                lines.push(`    time: ${kf.time.toFixed(3)},`);
+                lines.push('    values: {');
+                for (const key of poseKeys) lines.push(`      ${key}: ${(kf.values[key]??0).toFixed(4)},`);
+                lines.push('    }');
+                lines.push('  }' + (i < keyframes.length - 1 ? ',' : ''));
+            });
+            lines.push('];');
+            navigator.clipboard.writeText(lines.join('\n'))
+                .then(() => showToast('📋 Código copiado!'))
+                .catch(() => showToast('❌ Falha ao copiar'));
+        }
+
+        document.getElementById('btnExportJSON').addEventListener('click', exportJSON);
+        document.getElementById('btnImportJSON').addEventListener('click', () => document.getElementById('importFile').click());
+        document.getElementById('importFile').addEventListener('change', (e) => {
+            if (e.target.files[0]) importJSON(e.target.files[0]);
+            e.target.value = '';
+        });
+        document.getElementById('btnCopyCode').addEventListener('click', copyCode);
+
+        // ─────────────────────────────────
+        // RENDER LOOP
+        // ─────────────────────────────────
+        function renderLoop() {
+            requestAnimationFrame(renderLoop);
+            if (!isPlaying) controls.update();
+            // Sincroniza cameraProxy com câmera atual quando não está animando
+            if (!isPlaying) {
+                cameraProxy.position.copy(camera.position);
+                cameraProxy.quaternion.copy(camera.quaternion);
+            }
+            renderer.render(scene, camera);
+            updateReadout();
+            const charY = rootGroup.position.y;
+            keyLight.position.y = charY + 6;
+            keyLight.shadow.camera.top = charY + 6;
+            keyLight.shadow.camera.bottom = charY - 3;
+            keyLight.shadow.camera.updateProjectionMatrix();
+        }
+        renderLoop();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // ─────────────────────────────────
+        // INICIALIZAÇÃO
+        // ─────────────────────────────────
+        async function bootstrap() {
+            await syncBonecoFromServer();
+            await loadAnimationsFromServer();
+            restPose = getCurrentPose();
+            selectPart('root');
+            renderTimeline();
+            updateAnimLibUI();
+            // Auto-carrega idle se disponível
+            if (serverAnimations['idle']) {
+                loadAnimationIntoEditor('idle');
+            }
+        }
+        bootstrap();
+
+        console.log('🎞️ Editor de Animação R9 com câmeras 📷/🎬 e biblioteca global pronto!');
+    </script>
+</body>
+</html>

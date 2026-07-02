@@ -1,0 +1,1 @@
+- [CamaleomGame architecture](camaleom-game.md) — jogo completo servido pelo api-server (Express + WebSocket), arquivos estáticos em public/, entrypoint em /

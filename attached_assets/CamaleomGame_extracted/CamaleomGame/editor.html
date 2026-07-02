@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editor R9 - Roblox (Medidas Personalizadas)</title>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --panel: #1e1e30;
+            --text: #ddd;
+            --accent: #4a90d9;
+            --input-bg: #2a2a3d;
+            --border: #333;
+            --section: #252540;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #111;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            color: var(--text);
+        }
+
+        #sidebar {
+            width: 370px;
+            min-width: 370px;
+            background: var(--panel);
+            height: 100vh;
+            overflow-y: auto;
+            z-index: 10;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border-right: 2px solid #333;
+            scrollbar-width: thin;
+            scrollbar-color: #444 #1e1e30;
+        }
+        #sidebar::-webkit-scrollbar {
+            width: 6px;
+        }
+        #sidebar::-webkit-scrollbar-track {
+            background: #1e1e30;
+        }
+        #sidebar::-webkit-scrollbar-thumb {
+            background: #555;
+            border-radius: 3px;
+        }
+
+        #sidebar h2 {
+            font-size: 1.3em;
+            text-align: center;
+            letter-spacing: 1px;
+            color: #fff;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .section {
+            background: var(--section);
+            border-radius: 10px;
+            padding: 10px 14px;
+            border: 1px solid #2a2a3d;
+        }
+        .section h3 {
+            font-size: 0.95em;
+            margin-bottom: 8px;
+            color: #ccc;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .section h3 .icon {
+            font-size: 1.1em;
+        }
+
+        .row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 5px;
+            font-size: 0.85em;
+        }
+        .row label {
+            width: 28px;
+            text-align: right;
+            color: #aaa;
+            flex-shrink: 0;
+        }
+        .row input[type="range"] {
+            flex: 1;
+            height: 5px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        .row input[type="number"] {
+            width: 58px;
+            background: var(--input-bg);
+            border: 1px solid #444;
+            color: #fff;
+            padding: 3px 4px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            text-align: center;
+            font-family: monospace;
+        }
+        .row input[type="number"]:focus {
+            outline: 1px solid var(--accent);
+            border-color: var(--accent);
+        }
+
+        .coord-group {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 6px;
+        }
+        .coord-group .coord {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            font-size: 0.78em;
+        }
+        .coord-group label {
+            color: #aaa;
+            font-weight: bold;
+            width: 12px;
+            text-align: center;
+        }
+        .coord-group input[type="number"] {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1px solid #444;
+            color: #fff;
+            padding: 2px 3px;
+            border-radius: 3px;
+            font-size: 0.78em;
+            text-align: center;
+            font-family: monospace;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .btn {
+            flex: 1;
+            padding: 10px 12px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.85em;
+            letter-spacing: 0.3px;
+            transition: all 0.2s;
+            color: #fff;
+        }
+        .btn-copy {
+            background: #4caf50;
+        }
+        .btn-copy:hover {
+            background: #5cbf62;
+        }
+        .btn-reset {
+            background: #f44336;
+        }
+        .btn-reset:hover {
+            background: #e53935;
+        }
+        .btn-export {
+            background: #ff9800;
+        }
+        .btn-export:hover {
+            background: #fb8c00;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 0.9em;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+        #toast.show {
+            opacity: 1;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+        }
+        canvas {
+            display: block;
+        }
+
+        #pose-bar {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            display: flex;
+            gap: 10px;
+            background: #1e1e30dd;
+            padding: 12px 18px;
+            border-radius: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid #333;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+        }
+        #pose-bar button {
+            padding: 10px 18px;
+            border-radius: 30px;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.85em;
+            color: #fff;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #3a3a55;
+        }
+        #pose-bar button:hover {
+            background: #4a4a65;
+            transform: translateY(-1px);
+        }
+        #pose-bar button.active {
+            background: #ff6d00;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%,
+            100% {
+                box-shadow: 0 0 12px rgba(255, 109, 0, 0.5);
+            }
+            50% {
+                box-shadow: 0 0 24px rgba(255, 109, 0, 0.8);
+            }
+        }
+
+        @media (max-width: 800px) {
+            body {
+                flex-direction: column;
+            }
+            #sidebar {
+                width: 100%;
+                min-width: 100%;
+                height: 35vh;
+                flex-shrink: 0;
+            }
+            #canvas-container {
+                height: 65vh;
+                flex: none;
+            }
+            #pose-bar {
+                bottom: 12px;
+                gap: 6px;
+                padding: 8px 12px;
+            }
+            #pose-bar button {
+                padding: 8px 12px;
+                font-size: 0.75em;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2>🎮 Editor R9 — Global</h2>
+        <div class="row" style="gap:6px; margin-bottom:8px;">
+            <a href="index.html" style="background:#3a3a55;color:#fff;padding:5px 10px;border-radius:6px;font-size:0.78em;text-decoration:none;">🎮 Jogo</a>
+            <a href="animator.html" style="background:#3a3a55;color:#fff;padding:5px 10px;border-radius:6px;font-size:0.78em;text-decoration:none;">🎞️ Editor de Animação</a>
+        </div>
+
+        <div class="section" id="conn-section" style="border-color:#3a5; background:#1c2a23;">
+            <h3><span class="icon">🌐</span> Servidor Termux</h3>
+            <div class="row" style="gap:6px;">
+                <label style="min-width:42px;">URL</label>
+                <input type="text" id="serverUrl" value="" placeholder="http://localhost:3001" style="flex:1; padding:4px 6px; background:var(--input-bg); color:var(--text); border:1px solid var(--border); border-radius:4px;">
+            </div>
+            <div class="row" style="gap:6px; margin-top:6px;">
+                <button class="btn" id="btnConnect" style="flex:1;">🔌 Conectar</button>
+                <span id="connStatus" style="font-size:0.85em; color:#888;">● desconectado</span>
+            </div>
+            <div class="row" style="margin-top:8px;">
+                <button class="btn btn-export" id="btnSaveServer" style="width:100%; background:linear-gradient(135deg,#10b981,#059669); color:#fff;">💾 Salvar e Aplicar a TODOS</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">📏</span> Tamanho Global (escala)</h3>
+            <div class="row"><label>Scale</label><input type="range" id="scale" min="0.3" max="3.0" step="0.05"><input type="number" id="scaleN" step="0.05"></div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">🔵</span> Cabeça (cilindro)</h3>
+            <div class="row"><label>Diam</label><input type="range" id="headDiam" min="0.2" max="1.2" step="0.01"><input type="number" id="headDiamN" step="0.01"></div>
+            <div class="row"><label>Alt</label><input type="range" id="headH" min="0.2" max="1.2" step="0.01"><input type="number" id="headHN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="headPX" min="-2" max="2" step="0.01"><input type="number" id="headPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="headPY" min="-2" max="3" step="0.01"><input type="number" id="headPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="headPZ" min="-2" max="2" step="0.01"><input type="number" id="headPZN" step="0.01"></div>
+        </div>
+
+
+        <div class="section">
+            <h3><span class="icon">🟫</span> Tronco</h3>
+            <div class="row"><label>L</label><input type="range" id="torsoW" min="0.5" max="2.0" step="0.01"><input type="number" id="torsoWN" step="0.01"></div>
+            <div class="row"><label>A</label><input type="range" id="torsoH" min="0.5" max="2.0" step="0.01"><input type="number" id="torsoHN" step="0.01"></div>
+            <div class="row"><label>P</label><input type="range" id="torsoD" min="0.2" max="1.5" step="0.01"><input type="number" id="torsoDN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="torsoPX" min="-2" max="2" step="0.01"><input type="number" id="torsoPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="torsoPY" min="-2" max="3" step="0.01"><input type="number" id="torsoPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="torsoPZ" min="-2" max="2" step="0.01"><input type="number" id="torsoPZN" step="0.01"></div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">🟦</span> Braço Esquerdo</h3>
+            <div class="row"><label>L</label><input type="range" id="armLW" min="0.15" max="1.0" step="0.01"><input type="number" id="armLWN" step="0.01"></div>
+            <div class="row"><label>A</label><input type="range" id="armLH" min="0.3" max="2.0" step="0.01"><input type="number" id="armLHN" step="0.01"></div>
+            <div class="row"><label>P</label><input type="range" id="armLD" min="0.15" max="1.0" step="0.01"><input type="number" id="armLDN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="armLPX" min="-2" max="2" step="0.01"><input type="number" id="armLPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="armLPY" min="-2" max="3" step="0.01"><input type="number" id="armLPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="armLPZ" min="-2" max="2" step="0.01"><input type="number" id="armLPZN" step="0.01"></div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">🟦</span> Braço Direito</h3>
+            <div class="row"><label>L</label><input type="range" id="armRW" min="0.15" max="1.0" step="0.01"><input type="number" id="armRWN" step="0.01"></div>
+            <div class="row"><label>A</label><input type="range" id="armRH" min="0.3" max="2.0" step="0.01"><input type="number" id="armRHN" step="0.01"></div>
+            <div class="row"><label>P</label><input type="range" id="armRD" min="0.15" max="1.0" step="0.01"><input type="number" id="armRDN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="armRPX" min="-2" max="2" step="0.01"><input type="number" id="armRPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="armRPY" min="-2" max="3" step="0.01"><input type="number" id="armRPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="armRPZ" min="-2" max="2" step="0.01"><input type="number" id="armRPZN" step="0.01"></div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">🟩</span> Perna Esquerda</h3>
+            <div class="row"><label>L</label><input type="range" id="legLW" min="0.2" max="1.0" step="0.01"><input type="number" id="legLWN" step="0.01"></div>
+            <div class="row"><label>A</label><input type="range" id="legLH" min="0.4" max="2.0" step="0.01"><input type="number" id="legLHN" step="0.01"></div>
+            <div class="row"><label>P</label><input type="range" id="legLD" min="0.2" max="1.0" step="0.01"><input type="number" id="legLDN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="legLPX" min="-2" max="2" step="0.01"><input type="number" id="legLPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="legLPY" min="-3" max="2" step="0.01"><input type="number" id="legLPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="legLPZ" min="-2" max="2" step="0.01"><input type="number" id="legLPZN" step="0.01"></div>
+        </div>
+
+        <div class="section">
+            <h3><span class="icon">🟩</span> Perna Direita</h3>
+            <div class="row"><label>L</label><input type="range" id="legRW" min="0.2" max="1.0" step="0.01"><input type="number" id="legRWN" step="0.01"></div>
+            <div class="row"><label>A</label><input type="range" id="legRH" min="0.4" max="2.0" step="0.01"><input type="number" id="legRHN" step="0.01"></div>
+            <div class="row"><label>P</label><input type="range" id="legRD" min="0.2" max="1.0" step="0.01"><input type="number" id="legRDN" step="0.01"></div>
+            <div class="row"><label>X</label><input type="range" id="legRPX" min="-2" max="2" step="0.01"><input type="number" id="legRPXN" step="0.01"></div>
+            <div class="row"><label>Y</label><input type="range" id="legRPY" min="-3" max="2" step="0.01"><input type="number" id="legRPYN" step="0.01"></div>
+            <div class="row"><label>Z</label><input type="range" id="legRPZ" min="-2" max="2" step="0.01"><input type="number" id="legRPZN" step="0.01"></div>
+        </div>
+
+        <div class="btn-row">
+            <button class="btn btn-copy" id="btnCopy">📋 Copiar</button>
+            <button class="btn btn-reset" id="btnReset">↺ Padrão</button>
+        </div>
+        <button class="btn btn-export" id="btnExport" style="width:100%;">💾 Exportar JSON</button>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="pose-bar">
+        <button id="btnStand">🧍 Em Pé</button>
+        <button id="btnWalk">🚶 Andar</button>
+        <button id="btnSit">🪑 Sentar</button>
+        <button id="btnLie">🛌 Deitar</button>
+    </div>
+
+    <div id="toast">Copiado!</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ─────────────────────────────────────
+        // SCENE SETUP
+        // ─────────────────────────────────────
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#2b2b2b');
+        scene.fog = new THREE.Fog('#2b2b2b', 6, 28);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.3, 50);
+        camera.position.set(5, 3.8, 7.5);
+        camera.lookAt(0, 1.6, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1.6, 0);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.12;
+        controls.minDistance = 2;
+        controls.maxDistance = 16;
+        controls.maxPolarAngle = Math.PI * 0.78;
+        controls.minPolarAngle = 0.1;
+        controls.update();
+
+        scene.add(new THREE.AmbientLight('#c8c8d0', 2.2));
+        const keyLight = new THREE.DirectionalLight('#ffffff', 4.0);
+        keyLight.position.set(0, 5, 7);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 0.3;
+        keyLight.shadow.camera.far = 40;
+        keyLight.shadow.camera.left = -8;
+        keyLight.shadow.camera.right = 8;
+        keyLight.shadow.camera.top = 8;
+        keyLight.shadow.camera.bottom = -2;
+        keyLight.shadow.bias = -0.0003;
+        keyLight.shadow.normalBias = 0.012;
+        scene.add(keyLight);
+        scene.add(new THREE.DirectionalLight('#e0e0ff', 0.9).position.set(-3, 1.5, -2));
+        scene.add(new THREE.DirectionalLight('#ffffff', 0.7).position.set(0, 1.5, -5));
+
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(24, 24),
+            new THREE.MeshStandardMaterial({ color: '#3d3d50', roughness: 0.8, metalness: 0.05 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.02;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        const grid = new THREE.PolarGridHelper(11, 32, 22, 128, '#555570', '#44445a');
+        grid.position.y = 0;
+        scene.add(grid);
+
+        const r9Material = new THREE.MeshStandardMaterial({ color: '#D8D8D8', roughness: 0.9, metalness: 0 });
+
+        // ─────────────────────────────────────
+        // DEFAULT MEASUREMENTS (SUAS MEDIDAS)
+        // ─────────────────────────────────────
+        const defaults = {
+            scale: 1,
+            headDiam: 0.62,
+            headH: 0.48,
+            headPX: 0,
+            headPY: 0.69,
+            headPZ: 0,
+            torsoW: 0.92,
+            torsoH: 1.1,
+            torsoD: 0.43,
+            torsoPX: 0,
+            torsoPY: -0.1,
+            torsoPZ: 0,
+            armLW: 0.48,
+            armLH: 1.1,
+            armLD: 0.4,
+            armLPX: -0.66,
+            armLPY: -0.1,
+            armLPZ: 0,
+            armRW: 0.48,
+            armRH: 1.1,
+            armRD: 0.4,
+            armRPX: 0.66,
+            armRPY: -0.1,
+            armRPZ: 0,
+            legLW: 0.45,
+            legLH: 1.1,
+            legLD: 0.45,
+            legLPX: -0.23,
+            legLPY: -1.15,
+            legLPZ: 0,
+            legRW: 0.45,
+            legRH: 1.1,
+            legRD: 0.45,
+            legRPX: 0.23,
+            legRPY: -1.15,
+            legRPZ: 0,
+        };
+
+        let m = { ...defaults };
+
+        // ─────────────────────────────────────
+        // CHARACTER GROUPS
+        // ─────────────────────────────────────
+        const rootGroup = new THREE.Group();
+        scene.add(rootGroup);
+        let torsoMesh, headMesh, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot;
+        let leftArmMesh, rightArmMesh, leftLegMesh, rightLegMesh;
+
+        function createPart(geo, parent, pos) {
+            const mesh = new THREE.Mesh(geo, r9Material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.position.copy(pos);
+            parent.add(mesh);
+            return mesh;
+        }
+
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                const child = group.children[0];
+                if (child.geometry) child.geometry.dispose();
+                group.remove(child);
+            }
+        }
+
+        function rebuildCharacter() {
+            clearGroup(rootGroup);
+
+            const torsoGeo = new THREE.BoxGeometry(m.torsoW, m.torsoH, m.torsoD);
+            torsoMesh = createPart(torsoGeo, rootGroup, new THREE.Vector3(m.torsoPX, m.torsoPY, m.torsoPZ));
+
+            const radius = m.headDiam / 2;
+            const headGeo = new THREE.CylinderGeometry(radius, radius, m.headH, 32);
+            headMesh = createPart(headGeo, rootGroup, new THREE.Vector3(m.headPX, m.headPY, m.headPZ));
+
+            leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(m.armLPX, m.armLPY + m.armLH / 2, m.armLPZ);
+            rootGroup.add(leftArmPivot);
+            const armLGeo = new THREE.BoxGeometry(m.armLW, m.armLH, m.armLD);
+            leftArmMesh = createPart(armLGeo, leftArmPivot, new THREE.Vector3(0, -m.armLH / 2, 0));
+
+            rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(m.armRPX, m.armRPY + m.armRH / 2, m.armRPZ);
+            rootGroup.add(rightArmPivot);
+            const armRGeo = new THREE.BoxGeometry(m.armRW, m.armRH, m.armRD);
+            rightArmMesh = createPart(armRGeo, rightArmPivot, new THREE.Vector3(0, -m.armRH / 2, 0));
+
+            leftLegPivot = new THREE.Group();
+            leftLegPivot.position.set(m.legLPX, m.legLPY + m.legLH / 2, m.legLPZ);
+            rootGroup.add(leftLegPivot);
+            const legLGeo = new THREE.BoxGeometry(m.legLW, m.legLH, m.legLD);
+            leftLegMesh = createPart(legLGeo, leftLegPivot, new THREE.Vector3(0, -m.legLH / 2, 0));
+
+            rightLegPivot = new THREE.Group();
+            rightLegPivot.position.set(m.legRPX, m.legRPY + m.legRH / 2, m.legRPZ);
+            rootGroup.add(rightLegPivot);
+            const legRGeo = new THREE.BoxGeometry(m.legRW, m.legRH, m.legRD);
+            rightLegMesh = createPart(legRGeo, rightLegPivot, new THREE.Vector3(0, -m.legRH / 2, 0));
+
+            updateRootPosition();
+        }
+
+        function updateRootPosition() {
+            const s = Math.max(0.1, Number(m.scale) || 1);
+            rootGroup.scale.setScalar(s);
+            // A posição Y será recalculada em applyAnimState com base na escala
+        }
+
+        // ─────────────────────────────────────
+        // ANIMATION STATE
+        // ─────────────────────────────────────
+        const animState = {
+            rootRotX: 0,
+            rootPosYOffset: 0,
+            leftArmX: 0,
+            rightArmX: 0,
+            leftLegX: 0,
+            rightLegX: 0,
+        };
+        const animTarget = {
+            rootRotX: 0,
+            rootPosYOffset: 0,
+            leftArmX: 0,
+            rightArmX: 0,
+            leftLegX: 0,
+            rightLegX: 0,
+        };
+        const LERP_SPEED = 7;
+        let currentPose = 'standing';
+        let isWalking = false;
+        let walkTime = 0;
+        let lyingTimer = null;
+
+        function setAnimStanding() {
+            animTarget.rootRotX = 0;
+            animTarget.rootPosYOffset = 0;
+            animTarget.leftArmX = 0;
+            animTarget.rightArmX = 0;
+            animTarget.leftLegX = 0;
+            animTarget.rightLegX = 0;
+        }
+
+        function setAnimSitting() {
+            animTarget.rootRotX = 0;
+            animTarget.rootPosYOffset = 0;
+            animTarget.leftArmX = 1.35;
+            animTarget.rightArmX = 1.35;
+            animTarget.leftLegX = Math.PI / 2;
+            animTarget.rightLegX = Math.PI / 2;
+        }
+
+        function setAnimLying1() {
+            animTarget.rootRotX = 0.85;
+            animTarget.rootPosYOffset = 0;
+            animTarget.leftArmX = -1.35;
+            animTarget.rightArmX = -1.35;
+            animTarget.leftLegX = 0.08;
+            animTarget.rightLegX = 0.08;
+        }
+
+        function setAnimLying2() {
+            animTarget.rootRotX = Math.PI / 2;
+            animTarget.rootPosYOffset = 0.85 - (-m.legLPY + m.legLH / 2);
+            animTarget.leftArmX = -0.45;
+            animTarget.rightArmX = -0.45;
+            animTarget.leftLegX = 0.04;
+            animTarget.rightLegX = 0.04;
+        }
+
+        function applyAnimState() {
+            const s = Math.max(0.1, Number(m.scale) || 1);
+            const lowestFoot = Math.min(m.legLPY - m.legLH / 2, m.legRPY - m.legRH / 2);
+            const baseY = -lowestFoot * s;
+            rootGroup.position.y = baseY + animState.rootPosYOffset;
+            rootGroup.rotation.x = animState.rootRotX;
+            if (leftArmPivot) leftArmPivot.rotation.x = animState.leftArmX;
+            if (rightArmPivot) rightArmPivot.rotation.x = animState.rightArmX;
+            if (leftLegPivot) leftLegPivot.rotation.x = animState.leftLegX;
+            if (rightLegPivot) rightLegPivot.rotation.x = animState.rightLegX;
+        }
+
+        function lerpAnim(dt) {
+            const t = Math.min(LERP_SPEED * dt, 1);
+            for (const k of Object.keys(animState)) {
+                animState[k] += (animTarget[k] - animState[k]) * t;
+            }
+        }
+
+        // ─────────────────────────────────────
+        // UI SYNC
+        // ─────────────────────────────────────
+        const idMap = {
+            scale: 'scale',
+            headDiam: 'headDiam', headH: 'headH',
+            headPX: 'headPX', headPY: 'headPY', headPZ: 'headPZ',
+            torsoW: 'torsoW', torsoH: 'torsoH', torsoD: 'torsoD',
+            torsoPX: 'torsoPX', torsoPY: 'torsoPY', torsoPZ: 'torsoPZ',
+            armLW: 'armLW', armLH: 'armLH', armLD: 'armLD',
+            armLPX: 'armLPX', armLPY: 'armLPY', armLPZ: 'armLPZ',
+            armRW: 'armRW', armRH: 'armRH', armRD: 'armRD',
+            armRPX: 'armRPX', armRPY: 'armRPY', armRPZ: 'armRPZ',
+            legLW: 'legLW', legLH: 'legLH', legLD: 'legLD',
+            legLPX: 'legLPX', legLPY: 'legLPY', legLPZ: 'legLPZ',
+            legRW: 'legRW', legRH: 'legRH', legRD: 'legRD',
+            legRPX: 'legRPX', legRPY: 'legRPY', legRPZ: 'legRPZ',
+        };
+
+        function syncUItoM() {
+            for (const [key, id] of Object.entries(idMap)) {
+                const elR = document.getElementById(id);
+                const elN = document.getElementById(id + 'N');
+                if (elR) elR.value = m[key];
+                if (elN) elN.value = m[key];
+            }
+        }
+
+        function updateFromSlider(key) {
+            const elR = document.getElementById(key);
+            const elN = document.getElementById(key + 'N');
+            const val = parseFloat(elR.value);
+            m[key] = val;
+            if (elN) elN.value = val;
+            rebuildCharacter();
+            resetPose();
+        }
+
+        function updateFromNumber(key) {
+            const elR = document.getElementById(key);
+            const elN = document.getElementById(key + 'N');
+            const val = parseFloat(elN.value);
+            if (isNaN(val)) return;
+            m[key] = val;
+            if (elR) elR.value = val;
+            rebuildCharacter();
+            resetPose();
+        }
+
+        function resetPose() {
+            isWalking = false;
+            if (lyingTimer) clearTimeout(lyingTimer);
+            lyingTimer = null;
+            document.getElementById('btnWalk').classList.remove('active');
+            setAnimStanding();
+            Object.assign(animState, animTarget);
+            applyAnimState();
+            currentPose = 'standing';
+        }
+
+        function setupBindings() {
+            for (const [key, id] of Object.entries(idMap)) {
+                const elR = document.getElementById(id);
+                const elN = document.getElementById(id + 'N');
+                if (elR) {
+                    elR.addEventListener('input', () => updateFromSlider(id));
+                }
+                if (elN) {
+                    elN.addEventListener('change', () => updateFromNumber(id));
+                    elN.addEventListener('keydown', (e) => { if (e.key === 'Enter') updateFromNumber(id); });
+                }
+            }
+        }
+
+        // ─────────────────────────────────────
+        // BUTTONS
+        // ─────────────────────────────────────
+        function copyMeasurements() {
+            const lines = [
+                'Medidas do Personagem R9:',
+                '',
+                'Cabeça (cilindro):',
+                `  Diâmetro: ${m.headDiam.toFixed(2)}`,
+                `  Altura: ${m.headH.toFixed(2)}`,
+                `  Posição: (${m.headPX.toFixed(2)}, ${m.headPY.toFixed(2)}, ${m.headPZ.toFixed(2)})`,
+                '',
+                'Tronco:',
+                `  Largura: ${m.torsoW.toFixed(2)}`,
+                `  Altura: ${m.torsoH.toFixed(2)}`,
+                `  Profundidade: ${m.torsoD.toFixed(2)}`,
+                `  Posição: (${m.torsoPX.toFixed(2)}, ${m.torsoPY.toFixed(2)}, ${m.torsoPZ.toFixed(2)})`,
+                '',
+                'Braço Esquerdo:',
+                `  Largura: ${m.armLW.toFixed(2)}`,
+                `  Altura: ${m.armLH.toFixed(2)}`,
+                `  Profundidade: ${m.armLD.toFixed(2)}`,
+                `  Posição: (${m.armLPX.toFixed(2)}, ${m.armLPY.toFixed(2)}, ${m.armLPZ.toFixed(2)})`,
+                '',
+                'Braço Direito:',
+                `  Largura: ${m.armRW.toFixed(2)}`,
+                `  Altura: ${m.armRH.toFixed(2)}`,
+                `  Profundidade: ${m.armRD.toFixed(2)}`,
+                `  Posição: (${m.armRPX.toFixed(2)}, ${m.armRPY.toFixed(2)}, ${m.armRPZ.toFixed(2)})`,
+                '',
+                'Perna Esquerda:',
+                `  Largura: ${m.legLW.toFixed(2)}`,
+                `  Altura: ${m.legLH.toFixed(2)}`,
+                `  Profundidade: ${m.legLD.toFixed(2)}`,
+                `  Posição: (${m.legLPX.toFixed(2)}, ${m.legLPY.toFixed(2)}, ${m.legLPZ.toFixed(2)})`,
+                '',
+                'Perna Direita:',
+                `  Largura: ${m.legRW.toFixed(2)}`,
+                `  Altura: ${m.legRH.toFixed(2)}`,
+                `  Profundidade: ${m.legRD.toFixed(2)}`,
+                `  Posição: (${m.legRPX.toFixed(2)}, ${m.legRPY.toFixed(2)}, ${m.legRPZ.toFixed(2)})`,
+            ];
+            navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('📋 Medidas copiadas!')).catch(() => showToast('❌ Erro ao copiar'));
+        }
+
+        function resetToDefault() {
+            m = { ...defaults };
+            syncUItoM();
+            rebuildCharacter();
+            resetPose();
+            showToast('↺ Medidas originais restauradas');
+        }
+
+        function exportJSON() {
+            const data = {};
+            for (const k of Object.keys(defaults)) data[k] = Math.round(m[k] * 100) / 100;
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'r9_measurements.json';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast('💾 JSON exportado!');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            clearTimeout(toast._timeout);
+            toast._timeout = setTimeout(() => toast.classList.remove('show'), 1800);
+        }
+
+        document.getElementById('btnCopy').addEventListener('click', copyMeasurements);
+        document.getElementById('btnReset').addEventListener('click', resetToDefault);
+        document.getElementById('btnExport').addEventListener('click', exportJSON);
+
+        // ─────────────────────────────────────
+        // POSE BUTTONS
+        // ─────────────────────────────────────
+        const btnStand = document.getElementById('btnStand');
+        const btnWalk = document.getElementById('btnWalk');
+        const btnSit = document.getElementById('btnSit');
+        const btnLie = document.getElementById('btnLie');
+
+        btnStand.addEventListener('click', () => {
+            isWalking = false;
+            if (lyingTimer) clearTimeout(lyingTimer);
+            lyingTimer = null;
+            btnWalk.classList.remove('active');
+            setAnimStanding();
+            currentPose = 'standing';
+        });
+        btnWalk.addEventListener('click', () => {
+            if (currentPose !== 'standing' && currentPose !== 'walking') {
+                resetPose();
+                setTimeout(() => {
+                    isWalking = true;
+                    currentPose = 'walking';
+                    btnWalk.classList.add('active');
+                }, 300);
+            } else {
+                isWalking = !isWalking;
+                currentPose = isWalking ? 'walking' : 'standing';
+                if (isWalking) btnWalk.classList.add('active');
+                else {
+                    btnWalk.classList.remove('active');
+                    setAnimStanding();
+                }
+            }
+        });
+        btnSit.addEventListener('click', () => {
+            isWalking = false;
+            if (lyingTimer) clearTimeout(lyingTimer);
+            lyingTimer = null;
+            btnWalk.classList.remove('active');
+            setAnimSitting();
+            currentPose = 'sitting';
+        });
+        btnLie.addEventListener('click', () => {
+            isWalking = false;
+            if (lyingTimer) clearTimeout(lyingTimer);
+            btnWalk.classList.remove('active');
+            setAnimLying1();
+            currentPose = 'lying_phase1';
+            lyingTimer = setTimeout(() => {
+                setAnimLying2();
+                currentPose = 'lying_phase2';
+                setTimeout(() => { if (currentPose === 'lying_phase2') currentPose = 'lying'; }, 900);
+                lyingTimer = null;
+            }, 750);
+        });
+
+        // ─────────────────────────────────────
+        // RENDER LOOP
+        // ─────────────────────────────────────
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.15);
+            controls.update();
+
+            if (isWalking) {
+                walkTime += dt;
+                setAnimStanding();
+            }
+
+            const speed = (currentPose === 'lying_phase1' || currentPose === 'lying_phase2') ? 10 : LERP_SPEED;
+            lerpAnim(dt);
+
+            if (isWalking) {
+                const w = walkTime * 7.5;
+                const amp = 0.5;
+                animState.leftArmX = animTarget.leftArmX + Math.sin(w + Math.PI) * amp;
+                animState.rightArmX = animTarget.rightArmX + Math.sin(w) * amp;
+                animState.leftLegX = animTarget.leftLegX + Math.sin(w) * amp;
+                animState.rightLegX = animTarget.rightLegX + Math.sin(w + Math.PI) * amp;
+                animState.rootPosYOffset = animTarget.rootPosYOffset + Math.abs(Math.sin(w * 2)) * 0.07;
+            }
+
+            applyAnimState();
+            renderer.render(scene, camera);
+
+            const charY = rootGroup.position.y;
+            keyLight.position.y = charY + 6;
+            keyLight.shadow.camera.top = charY + 6;
+            keyLight.shadow.camera.bottom = charY - 3;
+            keyLight.shadow.camera.updateProjectionMatrix();
+        }
+
+        // ─────────────────────────────────────
+        // INIT
+        // ─────────────────────────────────────
+        rebuildCharacter();
+        syncUItoM();
+        setupBindings();
+        setAnimStanding();
+        Object.assign(animState, animTarget);
+        applyAnimState();
+        requestAnimationFrame(animate);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            switch (e.key.toLowerCase()) {
+                case '1': btnStand.click(); break;
+                case '2': btnWalk.click(); break;
+                case '3': btnSit.click(); break;
+                case '4': btnLie.click(); break;
+                case 'r':
+                    camera.position.set(5, 3.8, 7.5);
+                    controls.target.set(0, 1.6, 0);
+                    controls.update();
+                    break;
+            }
+        });
+
+        console.log('✅ Editor R9 carregado com suas medidas personalizadas!');
+
+        // ─────────────────────────────────────
+        // CONEXÃO COM SERVIDOR TERMUX (boneco global)
+        // ─────────────────────────────────────
+        (function setupServerSync(){
+            const urlInput = document.getElementById('serverUrl');
+            const btnConn  = document.getElementById('btnConnect');
+            const btnSave  = document.getElementById('btnSaveServer');
+            const statusEl = document.getElementById('connStatus');
+
+            // URL padrão: mesma origem se servido pelo Termux; senão localhost:3001
+            const sameOrigin = location.protocol.startsWith('http') ? `${location.protocol}//${location.host}` : 'http://localhost:3001';
+            urlInput.value = sameOrigin;
+
+            let ws = null;
+
+            function setStatus(text, color){
+                statusEl.textContent = text;
+                statusEl.style.color = color || '#888';
+            }
+
+            async function loadFromServer(base){
+                const res = await fetch(base.replace(/\/$/,'') + '/boneco.json', { cache: 'no-store' });
+                if(!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                for(const k of Object.keys(defaults)){
+                    if(typeof data[k] === 'number') m[k] = data[k];
+                }
+                syncUItoM();
+                rebuildCharacter();
+                resetPose();
+                showToast('⬇ Boneco carregado do servidor');
+            }
+
+            function connectWS(base){
+                if(ws){ try{ ws.close(); }catch{} }
+                const u = new URL(base);
+                const proto = u.protocol === 'https:' ? 'wss:' : 'ws:';
+                ws = new WebSocket(`${proto}//${u.host}`);
+                ws.onopen = ()=> setStatus('● conectado', '#10b981');
+                ws.onclose = ()=> setStatus('● desconectado', '#ef4444');
+                ws.onerror = ()=> setStatus('● erro', '#ef4444');
+                ws.onmessage = (e)=>{
+                    try{
+                        const msg = JSON.parse(e.data);
+                        if(msg.type === 'bonecoSnapshot' || msg.type === 'bonecoUpdated'){
+                            for(const k of Object.keys(defaults)){
+                                if(typeof msg.data?.[k] === 'number') m[k] = msg.data[k];
+                            }
+                            syncUItoM();
+                            rebuildCharacter();
+                            resetPose();
+                        }
+                    }catch{}
+                };
+            }
+
+            btnConn.addEventListener('click', async ()=>{
+                const base = urlInput.value.trim().replace(/\/$/,'');
+                if(!base) return showToast('❌ URL inválida');
+                setStatus('● conectando...', '#888');
+                try{
+                    await loadFromServer(base);
+                    connectWS(base);
+                }catch(err){
+                    setStatus('● falha', '#ef4444');
+                    showToast('❌ ' + err.message);
+                }
+            });
+
+            btnSave.addEventListener('click', async ()=>{
+                const base = urlInput.value.trim().replace(/\/$/,'');
+                if(!base) return showToast('❌ Conecte primeiro');
+                const data = {};
+                for(const k of Object.keys(defaults)) data[k] = Math.round(m[k] * 1000) / 1000;
+                try{
+                    const res = await fetch(base + '/boneco.json', {
+                        method: 'POST',
+                        headers: {'Content-Type':'application/json'},
+                        body: JSON.stringify(data),
+                    });
+                    const out = await res.json();
+                    if(!res.ok || !out.ok) throw new Error(out.error || ('HTTP '+res.status));
+                    showToast('✅ Aplicado a TODOS os jogadores');
+                }catch(err){
+                    showToast('❌ ' + err.message);
+                }
+            });
+
+            // tenta conectar automaticamente se foi servido pela mesma origem do servidor
+            if(location.protocol.startsWith('http')){
+                setTimeout(()=> btnConn.click(), 150);
+            }
+        })();
+    </script>
+
+</body>
+</html>
+    </script>
+
+</body>
+</html>

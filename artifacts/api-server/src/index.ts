@@ -1,5 +1,13 @@
+import http from "http";
+import path from "path";
+import { fileURLToPath } from "url";
+import express from "express";
 import app from "./app";
 import { logger } from "./lib/logger";
+import { setupGameWebSocket } from "./game-ws";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 
 const rawPort = process.env["PORT"];
 
@@ -15,11 +23,14 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
+// Serve game static files at root (before API routes)
+app.use(express.static(PUBLIC_DIR));
 
-  logger.info({ port }, "Server listening");
+const server = http.createServer(app);
+
+// Attach game WebSocket server
+setupGameWebSocket(server);
+
+server.listen(port, () => {
+  logger.info({ port }, "Server listening (HTTP + WebSocket)");
 });

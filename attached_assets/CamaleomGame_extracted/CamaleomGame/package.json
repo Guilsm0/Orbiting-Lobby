@@ -1,0 +1,13 @@
+{
+  "name": "camaleom-game-server",
+  "version": "1.1.0",
+  "description": "Servidor do CamaleomGame para Termux (HTTP + WebSocket + Editor global)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.21.0"
+  },
+  "readme": "# Como rodar no Termux\n1. pkg install nodejs\n2. npm install\n3. node server.js\n4. Jogo:   http://SEU_IP:3001/\n5. Editor: http://SEU_IP:3001/editor.html (modifica o boneco para TODOS)"
+}
