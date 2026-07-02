@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "MgXcnCQEnJywvmEX6BC1P"
+uri = "file://CamaleomGame.zip"
+type = "unspecified"
+title = "CamaleomGame.zip"
