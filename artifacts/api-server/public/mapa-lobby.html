@@ -2,14 +2,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Servidor Público — CamaleomGame</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { overflow: hidden; background: #000; font-family: 'Outfit', 'Courier New', sans-serif; color: #fff; }
-    #container { width: 100vw; height: 100vh; display: block; position: relative; }
+    body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: #fff; touch-action: none; }
+    #container { width: 100vw; height: 100vh; display: block; }
 
-    /* Fade overlay */
     #fade-overlay {
       position: fixed; inset: 0; z-index: 9999;
       background: #000; opacity: 0; pointer-events: none;
@@ -17,656 +16,891 @@
     }
     #fade-overlay.active { opacity: 1; pointer-events: all; }
 
-    /* HUD top bar */
     #hud-bar {
       position: fixed; top: 0; left: 0; right: 0; z-index: 100;
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 20px;
-      background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
+      padding: 10px 18px;
+      background: linear-gradient(to bottom, rgba(0,0,0,.8), transparent);
       pointer-events: none;
     }
     #hud-title {
-      font-size: 1.3rem; font-weight: 800; letter-spacing: 2px;
+      font-size: 1.1rem; font-weight: 800; letter-spacing: 3px;
       background: linear-gradient(90deg, #ff6622, #7c3aed);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    #hud-nick {
-      font-size: .85rem; color: rgba(255,255,255,.7);
-    }
+    #hud-nick { font-size: .8rem; color: rgba(255,255,255,.7); }
 
-    /* Slot info panel (appears on hover/select) */
-    #slot-panel {
-      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-      z-index: 100;
-      background: rgba(10, 8, 20, 0.88);
-      border: 1px solid rgba(124,58,237,0.4);
-      border-radius: 20px; padding: 18px 28px;
-      min-width: 320px; max-width: 440px;
-      text-align: center;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 24px rgba(124,58,237,0.15);
-      transition: all 0.3s;
-      display: none;
+    /* Portal approach UI */
+    #portal-hud {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      z-index: 100; text-align: center;
+      background: rgba(8,6,18,.9);
+      border: 1px solid rgba(124,58,237,.5);
+      border-radius: 18px; padding: 16px 28px;
+      min-width: 300px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 8px 32px rgba(0,0,0,.7), 0 0 28px rgba(124,58,237,.2);
+      display: none; transition: all .3s;
     }
-    #slot-panel.visible { display: block; }
-    #slot-panel-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 4px; }
-    #slot-panel-mode { font-size: .8rem; color: rgba(255,255,255,.6); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px; }
-    #slot-panel-players { font-size: 1rem; margin-bottom: 14px; }
+    #portal-hud.show { display: block; }
+    #ph-name { font-size: 1.1rem; font-weight: 800; margin-bottom: 2px; letter-spacing: 1px; }
+    #ph-mode { font-size: .75rem; color: rgba(255,255,255,.55); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+    #ph-players { font-size: .95rem; margin-bottom: 10px; }
+    #ph-status { font-size: .85rem; font-weight: 700; }
+    #ph-countdown {
+      font-size: 2rem; font-weight: 900; margin: 6px 0;
+      color: #f59e0b; display: none; text-shadow: 0 0 16px rgba(245,158,11,.7);
+    }
+    #ph-countdown.show { display: block; }
+    #ph-hint { font-size: .72rem; color: rgba(255,255,255,.4); margin-top: 8px; }
 
-    /* Countdown ring */
-    #slot-countdown-wrap {
-      display: none; align-items: center; justify-content: center; gap: 10px;
-      margin-bottom: 14px;
-    }
-    #slot-countdown-wrap.show { display: flex; }
-    #slot-countdown-circle {
-      width: 56px; height: 56px; border-radius: 50%;
-      border: 3px solid rgba(255,255,255,.15);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.4rem; font-weight: 800;
-      background: rgba(124,58,237,0.25);
-      box-shadow: 0 0 20px rgba(124,58,237,0.4);
-      position: relative;
-    }
-    #slot-countdown-label { font-size: .85rem; color: rgba(255,255,255,.7); }
-    
-    .slot-btn {
-      padding: 12px 32px; border-radius: 12px; border: none; cursor: pointer;
-      font-size: 1rem; font-weight: 700; letter-spacing: .5px;
-      background: linear-gradient(135deg, #7c3aed, #4338ca);
-      color: #fff; box-shadow: 0 4px 18px rgba(124,58,237,0.4);
-      transition: all .2s; margin: 0 6px;
-    }
-    .slot-btn:hover { transform: scale(1.04); box-shadow: 0 6px 24px rgba(124,58,237,0.6); }
-    .slot-btn.leave { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); box-shadow: none; color: rgba(255,255,255,.8); }
-    .slot-btn.leave:hover { background: rgba(255,60,60,.15); border-color: rgba(255,60,60,.4); }
-
-    /* Instructions */
-    #instructions {
-      position: fixed; bottom: 20px; right: 20px; z-index: 100;
-      font-size: .78rem; color: rgba(255,255,255,.55);
-      background: rgba(0,0,0,.45); padding: 10px 14px;
+    /* Controls overlay */
+    #ctrl-hints {
+      position: fixed; bottom: 12px; right: 14px; z-index: 100;
+      font-size: .72rem; color: rgba(255,255,255,.5);
+      background: rgba(0,0,0,.5); padding: 8px 12px;
       border-radius: 10px; backdrop-filter: blur(4px);
-      border: 1px solid rgba(255,255,255,.08);
-      pointer-events: none;
-      line-height: 1.6;
+      border: 1px solid rgba(255,255,255,.07);
+      pointer-events: none; line-height: 1.7;
     }
 
-    /* Back button */
     #back-btn {
-      position: fixed; top: 14px; left: 14px; z-index: 200;
-      background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.15);
+      position: fixed; top: 12px; left: 14px; z-index: 200;
+      background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.15);
       color: #fff; border-radius: 10px; padding: 8px 14px;
-      cursor: pointer; font-size: .85rem; font-family: inherit;
+      cursor: pointer; font-size: .82rem; font-family: inherit;
       transition: background .2s; backdrop-filter: blur(6px);
     }
     #back-btn:hover { background: rgba(255,255,255,.12); }
 
-    /* WS status */
     #ws-dot {
-      position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
-      font-size: .72rem; background: rgba(0,0,0,.65); padding: 3px 10px;
+      position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%);
+      font-size: .7rem; background: rgba(0,0,0,.65); padding: 3px 10px;
       border-radius: 8px; z-index: 200; pointer-events: none;
     }
     #ws-dot.ok { color: #4ade80; }
     #ws-dot.err { color: #f87171; }
+
+    /* Mobile virtual joystick */
+    #vjoy-zone {
+      position: fixed; left: 0; bottom: 0; width: 46%; height: 48%;
+      z-index: 50; pointer-events: none;
+    }
+    #vjoy-base {
+      position: absolute; left: 60px; bottom: 60px;
+      width: 100px; height: 100px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.25);
+      background: rgba(255,255,255,.07); display: none;
+    }
+    #vjoy-knob {
+      position: absolute; width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.5);
+      top: 50%; left: 50%; transform: translate(-50%,-50%);
+    }
+    #cam-zone {
+      position: fixed; right: 0; top: 0; width: 54%; height: 100%;
+      z-index: 49; pointer-events: auto;
+    }
   </style>
-  <!-- Three.js r128 via CDN (mesma versão do mapa original) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
-  <div id="container"></div>
-  <div id="fade-overlay"></div>
+<div id="container"></div>
+<div id="fade-overlay"></div>
+<button id="back-btn" onclick="goBack()">← Voltar</button>
 
-  <button id="back-btn" onclick="goBack()">← Voltar</button>
+<div id="hud-bar">
+  <div id="hud-title">⬡ SERVIDOR PÚBLICO</div>
+  <div id="hud-nick"></div>
+</div>
 
-  <div id="hud-bar">
-    <div id="hud-title">⬡ SERVIDOR PÚBLICO</div>
-    <div id="hud-nick" id="nick-display"></div>
-  </div>
+<div id="portal-hud">
+  <div id="ph-name">Portal Solo</div>
+  <div id="ph-mode">Solo com Bots</div>
+  <div id="ph-players">0 / 1 jogadores</div>
+  <div id="ph-status" style="color:#94a3b8">SEM SERVIDOR</div>
+  <div id="ph-countdown"></div>
+  <div id="ph-hint">Continue aqui para entrar</div>
+</div>
 
-  <div id="slot-panel">
-    <div id="slot-panel-title">Portal 1</div>
-    <div id="slot-panel-mode">Solo com Bots</div>
-    <div id="slot-panel-players">0 / 1 jogadores</div>
-    <div id="slot-countdown-wrap">
-      <div id="slot-countdown-circle"><span id="slot-countdown-num">30</span></div>
-      <div id="slot-countdown-label">Iniciando partida<br>em segundos...</div>
-    </div>
-    <div id="slot-panel-btns">
-      <button class="slot-btn" id="slot-join-btn" onclick="joinSelectedSlot()">Entrar no Portal</button>
-      <button class="slot-btn leave" id="slot-leave-btn" onclick="leaveSelectedSlot()" style="display:none">Sair</button>
-    </div>
-  </div>
+<div id="ctrl-hints">WASD / ← → ↑ ↓ — Andar<br>Mouse arrastar — Câmera<br>Chegar no portal — Entrar</div>
+<div id="ws-dot" class="err">● offline</div>
 
-  <div id="instructions">
-    🖱️ Arraste para girar a câmera<br>
-    🖱️ Scroll: Zoom<br>
-    🖱️ Clique num portal: entrar
-  </div>
-
-  <div id="ws-dot" class="err">● offline</div>
+<!-- Mobile joystick -->
+<div id="vjoy-zone">
+  <div id="vjoy-base"><div id="vjoy-knob"></div></div>
+</div>
+<div id="cam-zone"></div>
 
 <script>
 (function(){
-  // ─── State ───
-  let scene, camera, renderer, controls;
-  let slots = [], ringMeshes = [], ringLights = [], ringLabels = [];
-  let selectedSlotIdx = null;
-  let mySlotId = null;
-  let ws = null;
-  let serverSlots = [];
-  const raycaster = new THREE.Raycaster();
-  const mouse = new THREE.Vector2();
-  let nickName = 'Jogador';
+'use strict';
 
-  // Slot config (4 portais fixos)
-  const SLOT_DEFS = [
-    { id: 'slot-1', label: '⬡ Portal Solo', mode: 'Solo com Bots', max: 1, color: 0x10b981, x: -22, z: -10 },
-    { id: 'slot-2', label: '⬡ Portal 2x2', mode: 'Multiplayer (2 jogadores)', max: 2, color: 0x3b82f6, x: -8,  z: -10 },
-    { id: 'slot-3', label: '⬡ Portal 3x3', mode: 'Multiplayer (3 jogadores)', max: 3, color: 0xf59e0b, x:  8,  z: -10 },
-    { id: 'slot-4', label: '⬡ Portal 4x4', mode: 'Multiplayer (4 jogadores)', max: 4, color: 0xef4444, x:  22, z: -10 },
-  ];
+// ─── Constants ───
+const SLOT_DEFS = [
+  { id:'slot-1', name:'PORTAL SOLO',  nameShort:'SOLO',   mode:'Solo com Bots',         max:1, color:0x10b981, colorHex:'#10b981', x:-22, z:-8 },
+  { id:'slot-2', name:'PORTAL  2×2',  nameShort:'2×2',    mode:'Multiplayer — 2 jogadores', max:2, color:0x3b82f6, colorHex:'#3b82f6', x:-7,  z:-8 },
+  { id:'slot-3', name:'PORTAL  3×3',  nameShort:'3×3',    mode:'Multiplayer — 3 jogadores', max:3, color:0xf59e0b, colorHex:'#f59e0b', x:7,   z:-8 },
+  { id:'slot-4', name:'PORTAL  4×4',  nameShort:'4×4',    mode:'Multiplayer — 4 jogadores', max:4, color:0xef4444, colorHex:'#ef4444', x:22,  z:-8 },
+];
+const PORTAL_ENTER_DIST = 3.8;  // walk-in radius
+const PORTAL_LEAVE_DIST = 5.5;  // walk-out radius
 
-  // ─── WebSocket ───
-  function getWsUrl(){
-    const loc = window.location;
-    if(loc.protocol === 'file:') return null;
-    const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-    return proto + '//' + loc.host;
+// ─── Scene state ───
+let scene, camera, renderer;
+let serverSlots = [];
+let mySlotId = null;
+let ws = null;
+let nickName = 'Jogador';
+window._myId = null;
+
+// Billboard textures (live-updated)
+const billTextures = [];
+
+// ─── Player ───
+const player = {
+  pos: new THREE.Vector3(0, 0, 18),
+  yaw: Math.PI,
+  speed: 7,
+  mesh: null,
+  legAngle: 0,
+  moving: false,
+  legL: null, legR: null, armL: null, armR: null,
+};
+
+// ─── Camera orbit ───
+const cam = { yaw: Math.PI, pitch: 0.35, dist: 9 };
+let isDragging = false, lastMX = 0, lastMY = 0;
+
+// ─── Input ───
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+// Mouse camera
+document.addEventListener('mousedown', e => {
+  if(e.button !== 0) return;
+  isDragging = true; lastMX = e.clientX; lastMY = e.clientY;
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', e => {
+  if(!isDragging) return;
+  cam.yaw   -= (e.clientX - lastMX) * 0.004;
+  cam.pitch += (e.clientY - lastMY) * 0.003;
+  cam.pitch = Math.max(-0.05, Math.min(1.1, cam.pitch));
+  lastMX = e.clientX; lastMY = e.clientY;
+});
+
+// ─── Touch camera (right half) ───
+const camZone = document.getElementById('cam-zone');
+let tchCamId = null, tchLastX = 0, tchLastY = 0;
+camZone.addEventListener('touchstart', e => {
+  for(const t of e.changedTouches){
+    if(tchCamId === null){ tchCamId = t.identifier; tchLastX = t.clientX; tchLastY = t.clientY; }
   }
-
-  function connectWS(){
-    const url = getWsUrl();
-    if(!url) return;
-    ws = new WebSocket(url);
-    const dot = document.getElementById('ws-dot');
-    ws.onopen = () => {
-      dot.className = 'ok'; dot.textContent = '● conectado';
-      ws.send(JSON.stringify({ type: 'setName', name: nickName }));
-      ws.send(JSON.stringify({ type: 'getOpenSlots' }));
-    };
-    ws.onclose = () => {
-      dot.className = 'err'; dot.textContent = '● desconectado';
-      setTimeout(connectWS, 3000);
-    };
-    ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      switch(msg.type){
-        case 'connected':
-          // Track our server-assigned ID so role lookup works correctly
-          window._myId = msg.id;
-          break;
-        case 'openSlotState':
-          serverSlots = msg.slots || [];
-          updateSlotLabels();
-          break;
-        case 'joinedOpenSlot':
-          mySlotId = msg.slotId;
-          updatePanelForSlot(selectedSlotIdx);
-          break;
-        case 'slotCountdown':
-          updateCountdown(msg.slotId, msg.timeLeft);
-          break;
-        case 'startGame':
-        case 'gameStarted':
-          launchGame(msg);
-          break;
-      }
-    };
-  }
-
-  function wsSend(obj){ if(ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-
-  // ─── Game launch ───
-  function launchGame(msg){
-    const fade = document.getElementById('fade-overlay');
-    fade.classList.add('active');
-    setTimeout(() => {
-      // Server always sends explicit myRole per client — use it directly
-      const myRole = msg.myRole || (msg.roles && window._myId && msg.roles[window._myId]) || msg.role || 'hider';
-
-      if(msg.matchRoomId && msg.rejoinToken) {
-        // Multiplayer open-server match: store rejoin credentials so lobby.js
-        // can re-bind the new socket to the server-side room after redirect
-        try {
-          sessionStorage.setItem('pendingMatchRejoin', JSON.stringify({
-            roomId: msg.matchRoomId,
-            token: msg.rejoinToken,
-            nick: nickName,
-          }));
-        } catch(e) {}
-      } else {
-        // Solo/bots match: store full start data (no room needed)
-        const data = {
-          worldBoundsMin: msg.worldBoundsMin || 50,
-          worldBoundsMax: msg.worldBoundsMax || 250,
-          gameSeed: msg.seed || 'lobby',
-          gameHideTime: msg.hideTime || 30,
-          myRole,
-          sp: msg.sp || null,
-          roles: msg.roles || {},
-        };
-        try { sessionStorage.setItem('pendingGameStart', JSON.stringify(data)); } catch(e) {}
-      }
-      window.location.href = '/';
-    }, 900);
-  }
-
-  function goBack(){
-    if(mySlotId) wsSend({ type: 'leaveOpenSlot' });
-    window.location.href = '/';
-  }
-  window.goBack = goBack;
-
-  // ─── Slot interaction ───
-  function joinSelectedSlot(){
-    if(selectedSlotIdx === null) return;
-    const def = SLOT_DEFS[selectedSlotIdx];
-    if(mySlotId && mySlotId !== def.id) wsSend({ type: 'leaveOpenSlot' });
-    wsSend({ type: 'joinOpenSlot', slotId: def.id });
-    mySlotId = def.id;
-    updatePanelForSlot(selectedSlotIdx);
-  }
-  window.joinSelectedSlot = joinSelectedSlot;
-
-  function leaveSelectedSlot(){
-    wsSend({ type: 'leaveOpenSlot' });
-    mySlotId = null;
-    updatePanelForSlot(selectedSlotIdx);
-  }
-  window.leaveSelectedSlot = leaveSelectedSlot;
-
-  function updateCountdown(slotId, timeLeft){
-    const sIdx = SLOT_DEFS.findIndex(s => s.id === slotId);
-    if(sIdx < 0) return;
-    // Update server slots cache
-    const ss = serverSlots.find(s => s.id === slotId);
-    if(ss){ ss.timeLeft = timeLeft; ss.counting = true; }
-    // If this is the selected slot, update panel
-    if(selectedSlotIdx === sIdx){
-      document.getElementById('slot-countdown-num').textContent = timeLeft;
-      document.getElementById('slot-countdown-wrap').classList.add('show');
-    }
-    // Pulse ring
-    if(ringMeshes[sIdx]){
-      const mat = ringMeshes[sIdx].material;
-      if(mat) mat.opacity = 0.55 + 0.4 * Math.abs(Math.sin(timeLeft * 0.4));
+}, {passive:true});
+camZone.addEventListener('touchmove', e => {
+  for(const t of e.changedTouches){
+    if(t.identifier === tchCamId){
+      cam.yaw   -= (t.clientX - tchLastX) * 0.004;
+      cam.pitch += (t.clientY - tchLastY) * 0.003;
+      cam.pitch = Math.max(-0.05, Math.min(1.1, cam.pitch));
+      tchLastX = t.clientX; tchLastY = t.clientY;
     }
   }
+}, {passive:true});
+camZone.addEventListener('touchend', e => {
+  for(const t of e.changedTouches) if(t.identifier === tchCamId) tchCamId = null;
+}, {passive:true});
 
-  function updatePanelForSlot(idx){
-    if(idx === null){ document.getElementById('slot-panel').classList.remove('visible'); return; }
-    const def = SLOT_DEFS[idx];
-    const ss = serverSlots.find(s => s.id === def.id) || { playerCount: 0, counting: false, timeLeft: 30 };
-    const panel = document.getElementById('slot-panel');
-    panel.classList.add('visible');
-    document.getElementById('slot-panel-title').textContent = def.label;
-    document.getElementById('slot-panel-mode').textContent = def.mode;
-    document.getElementById('slot-panel-players').textContent = ss.playerCount + ' / ' + def.max + ' jogadores';
+// ─── Virtual Joystick (left half) ───
+const vjoyBase = document.getElementById('vjoy-base');
+const vjoyKnob = document.getElementById('vjoy-knob');
+const vjoyZone = document.getElementById('vjoy-zone');
+let vjoyId = null, vjoyBX = 0, vjoyBY = 0;
+const vjoyMax = 38;
+const vjoy = { x:0, y:0 };
 
-    const amIn = mySlotId === def.id;
-    document.getElementById('slot-join-btn').style.display = amIn ? 'none' : 'inline-block';
-    document.getElementById('slot-leave-btn').style.display = amIn ? 'inline-block' : 'none';
+function showVjoy(px, py){
+  vjoyBase.style.display = 'block';
+  vjoyBase.style.left = (px - 50)+'px';
+  vjoyBase.style.bottom = (window.innerHeight - py - 50)+'px';
+  vjoyBX = px; vjoyBY = py;
+}
+function moveVjoy(px, py){
+  const dx = Math.max(-vjoyMax, Math.min(vjoyMax, px - vjoyBX));
+  const dy = Math.max(-vjoyMax, Math.min(vjoyMax, py - vjoyBY));
+  vjoyKnob.style.left = (50 + dx)+'px';
+  vjoyKnob.style.top  = (50 + dy)+'px';
+  const len = Math.sqrt(dx*dx+dy*dy) || 1;
+  const scale = Math.min(1, len/vjoyMax);
+  vjoy.x = (dx/Math.abs(dx||1)) * scale * Math.min(1, len/10);
+  vjoy.y = (dy/Math.abs(dy||1)) * scale * Math.min(1, len/10);
+  if(len < 4){ vjoy.x=0; vjoy.y=0; }
+}
+function hideVjoy(){
+  vjoyBase.style.display = 'none';
+  vjoyKnob.style.left = '50%'; vjoyKnob.style.top = '50%';
+  vjoy.x = 0; vjoy.y = 0;
+}
 
-    if(ss.counting){
-      document.getElementById('slot-countdown-num').textContent = ss.timeLeft;
-      document.getElementById('slot-countdown-wrap').classList.add('show');
-    } else {
-      document.getElementById('slot-countdown-wrap').classList.remove('show');
-    }
+vjoyZone.style.pointerEvents = 'auto';
+vjoyZone.addEventListener('touchstart', e => {
+  for(const t of e.changedTouches){
+    if(vjoyId === null){ vjoyId = t.identifier; showVjoy(t.clientX, t.clientY); }
   }
+  e.preventDefault();
+}, {passive:false});
+vjoyZone.addEventListener('touchmove', e => {
+  for(const t of e.changedTouches) if(t.identifier === vjoyId) moveVjoy(t.clientX, t.clientY);
+  e.preventDefault();
+}, {passive:false});
+vjoyZone.addEventListener('touchend', e => {
+  for(const t of e.changedTouches) if(t.identifier === vjoyId){ vjoyId = null; hideVjoy(); }
+  e.preventDefault();
+}, {passive:false});
 
-  function selectSlot(idx){
-    selectedSlotIdx = idx;
-    // Highlight ring
-    ringMeshes.forEach((m, i) => {
-      if(m && m.material) m.material.opacity = (i === idx) ? 0.95 : 0.75;
-    });
-    updatePanelForSlot(idx);
-  }
+// ─── Init scene ───
+function init(){
+  const container = document.getElementById('container');
 
-  function updateSlotLabels(){
-    SLOT_DEFS.forEach((def, i) => {
-      const ss = serverSlots.find(s => s.id === def.id);
-      if(!ss || !ringLabels[i]) return;
-      // Update sprite text
-      rebuildLabel(i, ss);
-    });
-  }
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0815);
+  scene.fog = new THREE.FogExp2(0x0d0a1a, 0.018);
 
-  function rebuildLabel(idx, ss){
-    if(!ringLabels[idx]) return;
-    const old = ringLabels[idx];
-    scene.remove(old);
-    const def = SLOT_DEFS[idx];
-    ringLabels[idx] = makeLabel(def, ss, idx);
-    scene.add(ringLabels[idx]);
-  }
+  camera = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, 0.1, 500);
 
-  // ─── Scene ───
-  function makeTextSprite(text, opts = {}){
-    const canvas = document.createElement('canvas');
-    canvas.width = 512; canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, 512, 128);
-    ctx.font = (opts.bold ? 'bold ' : '') + (opts.size || 28) + 'px Courier New';
-    ctx.fillStyle = opts.color || '#ffffff';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 8;
-    ctx.fillText(text, 256, 64);
-    const tex = new THREE.CanvasTexture(canvas);
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-    sprite.scale.set(opts.scaleX || 10, opts.scaleY || 2.5, 1);
-    return sprite;
-  }
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  container.appendChild(renderer.domElement);
 
-  function makeLabel(def, ss, idx){
-    const group = new THREE.Group();
-    const count = ss ? ss.playerCount : 0;
-    const pct = count / def.max;
-    const col = pct >= 1 ? '#10b981' : pct > 0 ? '#f59e0b' : '#94a3b8';
-
-    const s0 = makeTextSprite(def.label, { bold: true, size: 32, color: '#ffffff', scaleX: 12, scaleY: 3 });
-    s0.position.set(def.x, 7.5, def.z);
-    group.add(s0);
-
-    const s1 = makeTextSprite(def.mode, { size: 22, color: '#c4b5fd', scaleX: 11, scaleY: 2.5 });
-    s1.position.set(def.x, 5.8, def.z);
-    group.add(s1);
-
-    const s2 = makeTextSprite(count + ' / ' + def.max + ' jogadores', { bold: true, size: 28, color: col, scaleX: 10, scaleY: 2.5 });
-    s2.position.set(def.x, 4.2, def.z);
-    group.add(s2);
-
-    const status = ss && ss.counting ? '⏱ INICIANDO em ' + ss.timeLeft + 's' : count >= def.max ? '✓ COMPLETO' : '⬡ AGUARDANDO';
-    const statusCol = ss && ss.counting ? '#f59e0b' : count >= def.max ? '#10b981' : '#94a3b8';
-    const s3 = makeTextSprite(status, { size: 24, color: statusCol, scaleX: 10, scaleY: 2.2 });
-    s3.position.set(def.x, 2.8, def.z);
-    group.add(s3);
-
-    return group;
-  }
-
-  function init(){
-    const container = document.getElementById('container');
-
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe8945a);
-    scene.fog = new THREE.FogExp2(0xe8a87c, 0.005);
-
-    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 30, 55);
-
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-    container.appendChild(renderer.domElement);
-
-    controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true; controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI / 2 - 0.02;
-    controls.maxDistance = 90; controls.minDistance = 10;
-    controls.target.set(0, 1, 0);
-
-    buildScene();
-
-    // Click to select portal
-    renderer.domElement.addEventListener('click', onCanvasClick);
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    animate();
-  }
-
-  function buildScene(){
-    // Lighting
-    scene.add(new THREE.AmbientLight(0xffcc99, 0.55));
-    scene.add(new THREE.HemisphereLight(0xffd4a8, 0x554433, 0.5));
-    const sun = new THREE.DirectionalLight(0xffcc88, 1.6);
-    sun.position.set(40, 18, -30); sun.castShadow = true;
-    sun.shadow.mapSize.width = 2048; sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 200;
-    sun.shadow.camera.left = sun.shadow.camera.bottom = -60;
-    sun.shadow.camera.right = sun.shadow.camera.top = 60;
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-    scene.add(sun);
-    const fill = new THREE.DirectionalLight(0xff9966, 0.3);
-    fill.position.set(-15, 5, 25); scene.add(fill);
-
-    // Ground
-    const gGeo = new THREE.PlaneGeometry(300, 300);
-    const gMat = new THREE.MeshStandardMaterial({ color: 0x3a3530, roughness: 0.75, metalness: 0.15 });
-    const ground = new THREE.Mesh(gGeo, gMat);
-    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-
-    // Center line
-    const cl = new THREE.Mesh(new THREE.PlaneGeometry(70, 0.35), new THREE.MeshStandardMaterial({ color: 0xcc9933, roughness: 0.6 }));
-    cl.rotation.x = -Math.PI / 2; cl.position.y = 0.03; scene.add(cl);
-
-    // Parking lines and portal rings for each slot
-    SLOT_DEFS.forEach((def, i) => {
-      buildParkingSpot(def, i);
-    });
-
-    // Trees
-    buildTrees();
-    // Walls
-    buildWalls();
-    // Streetlights
-    buildStreetLights();
-    // Dust
-    buildDust();
-    // Labels
-    SLOT_DEFS.forEach((def, i) => {
-      const ss = { playerCount: 0, counting: false, timeLeft: 30 };
-      const lbl = makeLabel(def, ss, i);
-      ringLabels[i] = lbl;
-      scene.add(lbl);
-    });
-  }
-
-  function buildParkingSpot(def, i){
-    const spotW = 12, spotD = 16;
-    const lineM = new THREE.MeshBasicMaterial({ color: 0xcccccc });
-    const lw = 0.2;
-
-    // Lines (U-shape)
-    [-1, 1].forEach(side => {
-      const lGeo = new THREE.PlaneGeometry(spotD, lw);
-      const l = new THREE.Mesh(lGeo, lineM);
-      l.rotation.x = -Math.PI / 2; l.position.set(def.x, 0.04, def.z + side * spotW / 2); scene.add(l);
-    });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(lw, spotW), lineM);
-    back.rotation.x = -Math.PI / 2; back.position.set(def.x + spotD / 2, 0.04, def.z); scene.add(back);
-
-    // Portal ring (flat on floor, pulsing)
-    const ringGeo = new THREE.RingGeometry(2.0, 3.2, 48);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: def.color, side: THREE.DoubleSide,
-      transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2; ring.position.set(def.x, 0.08, def.z);
-    ring.userData.slotIdx = i;
-    scene.add(ring);
-    ringMeshes[i] = ring;
-
-    // Inner glow disc
-    const discGeo = new THREE.CircleGeometry(2.0, 48);
-    const discMat = new THREE.MeshBasicMaterial({
-      color: def.color, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending
-    });
-    const disc = new THREE.Mesh(discGeo, discMat);
-    disc.rotation.x = -Math.PI / 2; disc.position.set(def.x, 0.07, def.z); scene.add(disc);
-
-    // Vertical portal arch
-    const archGeo = new THREE.TorusGeometry(3.0, 0.12, 12, 48, Math.PI);
-    const archMat = new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 });
-    const arch = new THREE.Mesh(archGeo, archMat);
-    arch.position.set(def.x, 0.1, def.z); arch.rotation.y = 0; scene.add(arch);
-
-    // Point light
-    const pt = new THREE.PointLight(def.color, 1.5, 14);
-    pt.position.set(def.x, 2.5, def.z); scene.add(pt);
-    ringLights[i] = pt;
-
-    // Number marker
-    const numSprite = makeTextSprite(String(def.max === 1 ? '🤖' : def.max + 'P'), { bold: true, size: 52, color: '#ffffff', scaleX: 4, scaleY: 4 });
-    numSprite.position.set(def.x, 3.6, def.z); scene.add(numSprite);
-  }
-
-  function buildTrees(){
-    const fMat = new THREE.MeshStandardMaterial({ color: 0x3d5a2b, roughness: 0.85 });
-    const fDark = new THREE.MeshStandardMaterial({ color: 0x2a3d1c, roughness: 0.9 });
-    const tMat = new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: 0.95 });
-    for(let i = 0; i < 50; i++){
-      const tx = (Math.random() - 0.5) * 140, tz = (Math.random() - 0.5) * 110;
-      if(Math.abs(tx) < 42 && Math.abs(tz) < 28) continue;
-      const t = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 5, 6), tMat);
-      trunk.position.y = 2.5; trunk.castShadow = true; t.add(trunk);
-      [[3.5,8,fMat],[2.8,10.5,fDark],[2.0,13,fMat]].forEach(([r,y,m]) => {
-        const f = new THREE.Mesh(new THREE.ConeGeometry(r,r*2.5,7), m);
-        f.position.y = y; f.castShadow = true; t.add(f);
-      });
-      const s = 0.6 + Math.random() * 1.1;
-      t.scale.set(s,s,s); t.position.set(tx,0,tz); t.rotation.y = Math.random()*Math.PI*2;
-      scene.add(t);
-    }
-  }
-
-  function buildWalls(){
-    const wH = 5.5, wT = 0.6, lW = 80, lD = 60;
-    const cCanvas = document.createElement('canvas'); cCanvas.width = cCanvas.height = 512;
-    const cc = cCanvas.getContext('2d');
-    cc.fillStyle = '#8a8078'; cc.fillRect(0,0,512,512);
-    for(let i=0;i<2000;i++){ const x=Math.random()*512,y=Math.random()*512,r=Math.random()*3+0.5,sh=100+Math.random()*80; cc.fillStyle=`rgb(${sh},${sh-8},${sh-15})`; cc.beginPath(); cc.arc(x,y,r,0,Math.PI*2); cc.fill(); }
-    const cTex = new THREE.CanvasTexture(cCanvas);
-    cTex.wrapS = cTex.wrapT = THREE.RepeatWrapping;
-    const cMat = new THREE.MeshStandardMaterial({ map: cTex, color: 0x9e948a, roughness: 0.85 });
-    const buildWall = (x, z, w, ry) => {
-      const g = new THREE.Group();
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wH, wT), cMat);
-      wall.position.y = wH/2; wall.castShadow = wall.receiveShadow = true; g.add(wall);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(w+0.3, 0.25, wT+0.3), new THREE.MeshStandardMaterial({ color: 0x6e655d, roughness: 0.9 }));
-      top.position.y = wH+0.12; top.castShadow = true; g.add(top);
-      g.position.set(x,0,z); g.rotation.y = ry; scene.add(g);
-    };
-    buildWall(0, -lD/2, lW, 0);
-    buildWall(-lW/2, 0, lD, Math.PI/2);
-    buildWall(lW/2, 0, lD, Math.PI/2);
-    buildWall(-lW/4-5, lD/2, lW/2-10, 0);
-    buildWall(lW/4+5, lD/2, lW/2-10, 0);
-    // Entry pillars
-    const ePMat = new THREE.MeshStandardMaterial({ color: 0x7a6f65, roughness: 0.75, metalness: 0.1 });
-    [-1,1].forEach(s => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, wH+1.5, 1.2), ePMat);
-      p.position.set(s*4, (wH+1.5)/2, lD/2); p.castShadow = true; scene.add(p);
-    });
-  }
-
-  function buildStreetLights(){
-    const pMat = new THREE.MeshStandardMaterial({ color: 0x5a5550, roughness: 0.5, metalness: 0.6 });
-    const bMat = new THREE.MeshBasicMaterial({ color: 0xffeedd });
-    [[-14,-26],[14,-26],[-14,26],[14,26]].forEach(([px,pz]) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.4, 18), pMat);
-      pole.position.set(px, 9, pz); pole.castShadow = true; scene.add(pole);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.5), bMat);
-      bulb.position.set(px, 18, pz); scene.add(bulb);
-      const spot = new THREE.SpotLight(0xffeedd, 0.4, 40, Math.PI/3, 0.9, 1.2);
-      spot.position.set(px, 17, pz); spot.target.position.set(px/2, 0, pz/2);
-      spot.castShadow = true; scene.add(spot); scene.add(spot.target);
-    });
-  }
-
-  function buildDust(){
-    const n = 200, pos = new Float32Array(n*3);
-    for(let i=0;i<n;i++){ pos[i*3]=(Math.random()-.5)*70; pos[i*3+1]=Math.random()*12; pos[i*3+2]=(Math.random()-.5)*50; }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffd4a0, size: 0.08, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-    pts.name = 'dust'; scene.add(pts);
-  }
-
-  // ─── Click raycast ───
-  function onCanvasClick(e){
-    const rect = renderer.domElement.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(mouse, camera);
-    const targets = ringMeshes.filter(Boolean);
-    const hits = raycaster.intersectObjects(targets);
-    if(hits.length > 0){
-      const hit = hits[0].object;
-      const idx = hit.userData.slotIdx;
-      if(idx !== undefined) selectSlot(idx);
-    } else {
-      // Deselect
-      selectedSlotIdx = null;
-      ringMeshes.forEach(m => { if(m && m.material) m.material.opacity = 0.75; });
-      document.getElementById('slot-panel').classList.remove('visible');
-    }
-  }
-
-  // ─── Animate ───
-  let _t0 = Date.now();
-  function animate(){
-    requestAnimationFrame(animate);
-    const t = (Date.now() - _t0) * 0.001;
-
-    // Pulse rings
-    ringMeshes.forEach((m, i) => {
-      if(!m) return;
-      const base = (selectedSlotIdx === i) ? 0.95 : 0.7;
-      m.material.opacity = base + 0.2 * Math.sin(t * 2.5 + i * 1.2);
-      m.rotation.z += 0.006;
-    });
-    // Pulse lights
-    ringLights.forEach((l, i) => {
-      if(!l) return;
-      l.intensity = 1.2 + 0.8 * Math.sin(t * 2.0 + i);
-    });
-
-    // Animate dust
-    const dust = scene.getObjectByName('dust');
-    if(dust){
-      const pos = dust.geometry.attributes.position.array;
-      for(let i = 0; i < pos.length; i+=3){
-        pos[i+1] += Math.sin(t * 0.7 + i) * 0.003;
-        if(pos[i+1] > 12) pos[i+1] = 0;
-        if(pos[i+1] < 0) pos[i+1] = 12;
-      }
-      dust.geometry.attributes.position.needsUpdate = true;
-    }
-
-    controls.update();
-    renderer.render(scene, camera);
-  }
-
-  // ─── Kick off ───
-  function start(){
-    // Read nick from sessionStorage or URL
-    try {
-      nickName = sessionStorage.getItem('playerNick') || 'Jogador';
-    } catch(e) {}
-    document.getElementById('hud-nick').textContent = '👤 ' + nickName;
-    init();
-    connectWS();
-  }
-
-  // Handle game start return (if returned from lobby with pending data)
-  window.addEventListener('load', () => {
-    start();
-    // If returning from game, clear pending
-    sessionStorage.removeItem('pendingGameStart');
   });
+
+  buildScene();
+  buildPlayer();
+}
+
+// ─── SCENE ───
+function buildScene(){
+  // Lights
+  scene.add(new THREE.AmbientLight(0x2a2040, 1.0));
+  scene.add(new THREE.HemisphereLight(0x3a2060, 0x1a1030, 0.6));
+
+  const moon = new THREE.DirectionalLight(0x8090cc, 0.5);
+  moon.position.set(-30, 40, 20);
+  moon.castShadow = true;
+  moon.shadow.mapSize.width = moon.shadow.mapSize.height = 2048;
+  moon.shadow.camera.near = 1; moon.shadow.camera.far = 200;
+  moon.shadow.camera.left = moon.shadow.camera.bottom = -60;
+  moon.shadow.camera.right = moon.shadow.camera.top = 60;
+  moon.shadow.bias = -0.0004;
+  scene.add(moon);
+
+  // Ground
+  const gMat = new THREE.MeshStandardMaterial({ color:0x1e1a2a, roughness:0.85, metalness:0.1 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300,300), gMat);
+  ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+
+  // Asphalt texture lines  
+  buildParkingLines();
+
+  // Portals
+  SLOT_DEFS.forEach((def,i) => buildPortal(def,i));
+
+  // Outdoor billboards
+  SLOT_DEFS.forEach((def,i) => buildBillboard(def,i));
+
+  // Streetlights
+  buildStreetLights();
+
+  // Trees / walls
+  buildWalls();
+  buildTrees();
+
+  // Dust particles
+  buildDust();
+}
+
+function buildParkingLines(){
+  const lM = new THREE.MeshBasicMaterial({ color:0x444466, opacity:0.6, transparent:true });
+  for(let i=-3;i<=3;i++){
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 40), lM);
+    line.rotation.x=-Math.PI/2; line.position.set(i*10, 0.01, 0); scene.add(line);
+  }
+  const hLine = new THREE.Mesh(new THREE.PlaneGeometry(80, 0.2), lM);
+  hLine.rotation.x=-Math.PI/2; hLine.position.set(0, 0.01, -8); scene.add(hLine);
+  const hLine2 = new THREE.Mesh(new THREE.PlaneGeometry(80, 0.2), lM);
+  hLine2.rotation.x=-Math.PI/2; hLine2.position.set(0, 0.01, 15); scene.add(hLine2);
+}
+
+function buildPortal(def, idx){
+  // Floor ring (horizontal, glowing)
+  const ringGeo = new THREE.RingGeometry(1.8, 3.0, 64);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: def.color, side: THREE.DoubleSide,
+    transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI/2; ring.position.set(def.x, 0.05, def.z);
+  ring.userData.slotIdx = idx; scene.add(ring);
+
+  // Inner soft disc
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.8, 64),
+    new THREE.MeshBasicMaterial({ color:def.color, transparent:true, opacity:0.08, blending:THREE.AdditiveBlending })
+  );
+  disc.rotation.x=-Math.PI/2; disc.position.set(def.x, 0.04, def.z); scene.add(disc);
+
+  // Vertical arch (half-torus, facing player)
+  const archGeo = new THREE.TorusGeometry(2.8, 0.1, 12, 64, Math.PI);
+  const archMat = new THREE.MeshStandardMaterial({
+    color: def.color, emissive: def.color, emissiveIntensity: 1.0,
+    transparent: true, opacity: 0.9
+  });
+  const arch = new THREE.Mesh(archGeo, archMat);
+  arch.position.set(def.x, 0.1, def.z);
+  arch.rotation.z = Math.PI; // arch opening up
+  scene.add(arch);
+
+  // Two vertical pillars on arch sides
+  const pilMat = new THREE.MeshStandardMaterial({ color:def.color, emissive:def.color, emissiveIntensity:0.5, transparent:true, opacity:0.75 });
+  [-1,1].forEach(s => {
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.8, 8), pilMat);
+    pil.position.set(def.x + s*2.8, 1.4, def.z); scene.add(pil);
+  });
+
+  // Point light
+  const pt = new THREE.PointLight(def.color, 2.0, 12);
+  pt.position.set(def.x, 2.5, def.z);
+  pt.name = 'portalLight_'+idx; scene.add(pt);
+
+  // Number label sprite above arch
+  const numLabel = makeTextSprite(def.nameShort, { bold:true, size:52, color:'#ffffff', sw:6, sh:2.5 });
+  numLabel.position.set(def.x, 6.5, def.z); scene.add(numLabel);
+}
+
+// ─── OUTDOOR BILLBOARD ───
+function makeBillboardCanvas(def, ss){
+  const W=512, H=320;
+  const canvas = document.createElement('canvas');
+  canvas.width=W; canvas.height=H;
+  const ctx = canvas.getContext('2d');
+
+  // Dark background
+  ctx.fillStyle = '#030208';
+  ctx.fillRect(0,0,W,H);
+
+  // Colored border
+  ctx.strokeStyle = def.colorHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3,3,W-6,H-6);
+
+  // Inner subtle glow
+  const grd = ctx.createLinearGradient(0,0,0,H);
+  grd.addColorStop(0, def.colorHex+'18');
+  grd.addColorStop(1, '#00000000');
+  ctx.fillStyle = grd;
+  ctx.fillRect(4,4,W-8,H-8);
+
+  // Portal name
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 58px "Courier New"';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = def.colorHex;
+  ctx.shadowBlur = 16;
+  ctx.fillText(def.nameShort.toUpperCase(), W/2, 76);
+  ctx.shadowBlur = 0;
+
+  // Divider
+  ctx.strokeStyle = def.colorHex + '66';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(30, 98); ctx.lineTo(W-30, 98); ctx.stroke();
+
+  // Jogadores line
+  const count = ss ? ss.playerCount : 0;
+  const pctColor = count >= def.max ? '#10b981' : count > 0 ? '#f59e0b' : '#6366f1';
+  ctx.fillStyle = '#aaaacc';
+  ctx.font = '26px "Courier New"';
+  ctx.fillText('Jogadores:', W/2, 140);
+  ctx.fillStyle = pctColor;
+  ctx.font = 'bold 40px "Courier New"';
+  ctx.fillText(count + ' / ' + def.max, W/2, 188);
+
+  // Status line
+  const counting = ss && ss.counting;
+  const status = counting
+    ? ('INICIANDO ' + ss.timeLeft + 's')
+    : count >= def.max ? 'PRONTO'
+    : 'SEM SERVIDOR';
+  const statusColor = counting ? '#f59e0b' : count >= def.max ? '#10b981' : '#ff4444';
+  ctx.fillStyle = statusColor;
+  ctx.shadowColor = statusColor;
+  ctx.shadowBlur = 12;
+  ctx.font = 'bold 36px "Courier New"';
+  ctx.fillText(status, W/2, 248);
+  ctx.shadowBlur = 0;
+
+  // Mode (small)
+  ctx.fillStyle = '#555577';
+  ctx.font = '19px "Courier New"';
+  ctx.fillText(def.mode, W/2, 294);
+
+  return canvas;
+}
+
+function buildBillboard(def, idx){
+  // Pole structure: two vertical poles + horizontal bar
+  const poleMat = new THREE.MeshStandardMaterial({ color:0x444455, roughness:0.5, metalness:0.7 });
+
+  const bZ = def.z - 9;  // billboard behind portal (further from player)
+  const bY = 7;           // billboard center height
+
+  // Left pole
+  const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,bY+2,8), poleMat);
+  pL.position.set(def.x - 5.5, (bY+2)/2, bZ); pL.castShadow=true; scene.add(pL);
+  // Right pole
+  const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,bY+2,8), poleMat);
+  pR.position.set(def.x + 5.5, (bY+2)/2, bZ); pR.castShadow=true; scene.add(pR);
+  // Top bar
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(13, 0.25, 0.25), poleMat);
+  bar.position.set(def.x, bY+1.2, bZ); scene.add(bar);
+
+  // Billboard panel
+  const bW=11, bH=7;
+  const canvas = makeBillboardCanvas(def, null);
+  const tex = new THREE.CanvasTexture(canvas);
+  billTextures[idx] = { tex, def };
+
+  const panelFront = new THREE.Mesh(
+    new THREE.PlaneGeometry(bW, bH),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide })
+  );
+  panelFront.position.set(def.x, bY, bZ + 0.05);
+  panelFront.name = 'billboard_'+idx;
+  scene.add(panelFront);
+
+  // Panel back (dark)
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(bW, bH),
+    new THREE.MeshStandardMaterial({ color:0x111122, roughness:0.9 })
+  );
+  back.position.set(def.x, bY, bZ - 0.05);
+  back.rotation.y = Math.PI;
+  scene.add(back);
+
+  // Frame border
+  const fMat = new THREE.MeshStandardMaterial({ color:0x33334a, roughness:0.5, metalness:0.4 });
+  [[bW+0.3,0.3,bZ],[bW+0.3,0.3,bZ]].forEach((p,fi)=>{
+    // top+bottom frame bars
+    const fb = new THREE.Mesh(new THREE.BoxGeometry(bW+0.5, 0.25, 0.3), fMat);
+    fb.position.set(def.x, bY + (fi===0?1:-1)*(bH/2+0.12), bZ); scene.add(fb);
+  });
+  // Left+right frame bars
+  [-1,1].forEach(s => {
+    const fb = new THREE.Mesh(new THREE.BoxGeometry(0.25, bH+0.5, 0.3), fMat);
+    fb.position.set(def.x + s*(bW/2+0.12), bY, bZ); scene.add(fb);
+  });
+
+  // Ambient light under billboard
+  const underLight = new THREE.PointLight(def.color, 0.8, 8);
+  underLight.position.set(def.x, bY-3, bZ+2); scene.add(underLight);
+}
+
+function updateBillboards(){
+  billTextures.forEach(({ tex, def }, idx) => {
+    const ss = serverSlots.find(s => s.id === def.id) || null;
+    const canvas = makeBillboardCanvas(def, ss);
+    tex.image = canvas;
+    tex.needsUpdate = true;
+  });
+}
+
+function buildStreetLights(){
+  const pMat = new THREE.MeshStandardMaterial({ color:0x555560, roughness:0.5, metalness:0.6 });
+  const bMat = new THREE.MeshBasicMaterial({ color:0xddeeff });
+  [[-28,-22],[28,-22],[-28,22],[28,22]].forEach(([px,pz]) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.3,15), pMat);
+    pole.position.set(px,7.5,pz); pole.castShadow=true; scene.add(pole);
+    // Arm
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,4), pMat);
+    arm.rotation.z=Math.PI/2; arm.position.set(px+2,14.8,pz); scene.add(arm);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.4), bMat);
+    bulb.position.set(px+4,14.8,pz); scene.add(bulb);
+    const spt = new THREE.SpotLight(0x8899cc, 0.7, 35, Math.PI/3.5, 0.8, 1.5);
+    spt.position.set(px+4, 14.5, pz);
+    spt.target.position.set(px, 0, pz);
+    spt.castShadow=false; scene.add(spt); scene.add(spt.target);
+  });
+}
+
+function buildWalls(){
+  const wH=6, wMat = new THREE.MeshStandardMaterial({ color:0x1a1828, roughness:0.9 });
+  [[0,-35,80,0],[0,35,80,0],[-42,0,80,Math.PI/2],[42,0,80,Math.PI/2]].forEach(([x,z,w,ry]) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w,wH,0.5), wMat);
+    wall.position.set(x,wH/2,z); wall.rotation.y=ry; wall.castShadow=wall.receiveShadow=true; scene.add(wall);
+  });
+}
+
+function buildTrees(){
+  const tMat = new THREE.MeshStandardMaterial({ color:0x352818, roughness:0.95 });
+  const fMat1 = new THREE.MeshStandardMaterial({ color:0x1a2d14, roughness:0.85 });
+  const fMat2 = new THREE.MeshStandardMaterial({ color:0x0f1f0c, roughness:0.9 });
+  for(let i=0;i<40;i++){
+    const tx=(Math.random()-.5)*140, tz=(Math.random()-.5)*100;
+    if(Math.abs(tx)<46 && Math.abs(tz)<40) continue;
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.6,4,6),tMat);
+    trunk.position.y=2; t.add(trunk);
+    [[3,6,fMat1],[2.4,9,fMat2],[1.8,12,fMat1]].forEach(([r,y,m])=>{
+      const f=new THREE.Mesh(new THREE.ConeGeometry(r,r*2.5,7),m);
+      f.position.y=y; t.add(f);
+    });
+    const s=0.5+Math.random();
+    t.scale.set(s,s,s); t.position.set(tx,0,tz); t.rotation.y=Math.random()*Math.PI*2;
+    scene.add(t);
+  }
+}
+
+function buildDust(){
+  const n=150, pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ pos[i*3]=(Math.random()-.5)*60; pos[i*3+1]=Math.random()*10; pos[i*3+2]=(Math.random()-.5)*40; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color:0x7070aa, size:0.07, transparent:true, opacity:0.35,
+    blending:THREE.AdditiveBlending, depthWrite:false
+  }));
+  pts.name='dust'; scene.add(pts);
+}
+
+// ─── PLAYER BONECO ───
+function buildPlayer(){
+  const g = new THREE.Group();
+
+  const skin = new THREE.MeshStandardMaterial({ color:0xeeeeee, roughness:0.6 });
+  const dark = new THREE.MeshStandardMaterial({ color:0x222244, roughness:0.7 });
+
+  // Head
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.56,0.5,0.5), skin);
+  head.position.y = 1.65; g.add(head);
+  // Eyes (small dark boxes)
+  [-1,1].forEach(s => {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.1,0.05), dark);
+    eye.position.set(s*0.13, 1.68, 0.27); g.add(eye);
+  });
+  // Torso
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.9,0.38), new THREE.MeshStandardMaterial({ color:0x5533aa, roughness:0.7 }));
+  torso.position.y = 1.0; g.add(torso);
+  // Arms
+  const armM = new THREE.MeshStandardMaterial({ color:0x4422aa, roughness:0.7 });
+  player.armL = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.85,0.3), armM);
+  player.armL.position.set(-0.52, 0.98, 0); g.add(player.armL);
+  player.armR = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.85,0.3), armM);
+  player.armR.position.set(0.52, 0.98, 0); g.add(player.armR);
+  // Legs
+  const legM = new THREE.MeshStandardMaterial({ color:0x332255, roughness:0.7 });
+  player.legL = new THREE.Mesh(new THREE.BoxGeometry(0.3,0.88,0.3), legM);
+  player.legL.position.set(-0.2, 0.12, 0); g.add(player.legL);
+  player.legR = new THREE.Mesh(new THREE.BoxGeometry(0.3,0.88,0.3), legM);
+  player.legR.position.set(0.2, 0.12, 0); g.add(player.legR);
+
+  // Shadow circle under feet
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 20),
+    new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.3, depthWrite:false })
+  );
+  shadow.rotation.x = -Math.PI/2; shadow.position.y = 0.01; g.add(shadow);
+
+  scene.add(g);
+  player.mesh = g;
+  player.mesh.position.copy(player.pos);
+}
+
+function makeTextSprite(text, opts={}){
+  const W=512, H=128;
+  const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  ctx.font=(opts.bold?'bold ':'')+( opts.size||30)+'px Courier New';
+  ctx.fillStyle=opts.color||'#ffffff';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor='rgba(0,0,0,.95)'; ctx.shadowBlur=10;
+  ctx.fillText(text,W/2,H/2);
+  const tex=new THREE.CanvasTexture(canvas);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+  sp.scale.set(opts.sw||8, opts.sh||2, 1);
+  return sp;
+}
+
+// ─── PORTAL PROXIMITY ───
+let nearSlotIdx = null;
+let inSlotIdx = null;      // currently joined slot
+let nearEnterTimer = null; // auto-enter after 1.5s proximity
+
+function checkPortals(){
+  let closest = null;
+  let closestDist = PORTAL_LEAVE_DIST;
+  SLOT_DEFS.forEach((def, i) => {
+    const dx = player.pos.x - def.x;
+    const dz = player.pos.z - def.z;
+    const d = Math.sqrt(dx*dx + dz*dz);
+    if(d < closestDist){ closestDist = d; closest = i; }
+  });
+
+  if(closest !== null && closestDist < PORTAL_ENTER_DIST){
+    if(nearSlotIdx !== closest){
+      nearSlotIdx = closest;
+      showPortalHud(closest);
+      // Auto-enter if not already in this slot
+      if(inSlotIdx !== closest){
+        clearTimeout(nearEnterTimer);
+        nearEnterTimer = setTimeout(() => { doJoinSlot(closest); }, 1400);
+      }
+    }
+  } else {
+    if(nearSlotIdx !== null){
+      // Left portal zone
+      clearTimeout(nearEnterTimer);
+      nearSlotIdx = null;
+      // If we were in a slot and stepped out
+      if(inSlotIdx !== null){
+        doLeaveSlot();
+      }
+      hidePortalHud();
+    }
+  }
+}
+
+function showPortalHud(idx){
+  const def = SLOT_DEFS[idx];
+  const ss = serverSlots.find(s=>s.id===def.id)||{playerCount:0,counting:false,timeLeft:30};
+  document.getElementById('ph-name').textContent = def.name;
+  document.getElementById('ph-mode').textContent = def.mode;
+  document.getElementById('ph-players').textContent = ss.playerCount+' / '+def.max+' jogadores';
+  const statusEl = document.getElementById('ph-status');
+  const cdEl = document.getElementById('ph-countdown');
+  if(ss.counting){
+    statusEl.textContent='⏱ Iniciando em breve...';
+    statusEl.style.color='#f59e0b';
+    cdEl.textContent = ss.timeLeft+'s';
+    cdEl.classList.add('show');
+  } else {
+    cdEl.classList.remove('show');
+    if(ss.playerCount>=def.max){
+      statusEl.textContent='✓ PRONTO';
+      statusEl.style.color='#10b981';
+    } else {
+      statusEl.textContent='SEM SERVIDOR';
+      statusEl.style.color='#6366f1';
+    }
+  }
+  document.getElementById('ph-hint').textContent = inSlotIdx===idx ? '✓ Você está no portal' : 'Aguarde para entrar...';
+  document.getElementById('portal-hud').classList.add('show');
+}
+
+function hidePortalHud(){
+  document.getElementById('portal-hud').classList.remove('show');
+  document.getElementById('ph-countdown').classList.remove('show');
+}
+
+function doJoinSlot(idx){
+  const def = SLOT_DEFS[idx];
+  if(mySlotId && mySlotId !== def.id) wsSend({ type:'leaveOpenSlot' });
+  wsSend({ type:'joinOpenSlot', slotId: def.id });
+  inSlotIdx = idx;
+  document.getElementById('ph-hint').textContent='✓ Você está no portal';
+}
+
+function doLeaveSlot(){
+  wsSend({ type:'leaveOpenSlot' });
+  inSlotIdx = null;
+  mySlotId = null;
+}
+
+// ─── ANIMATE ───
+let prevTime = performance.now();
+const _v3 = new THREE.Vector3();
+
+function animate(){
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min((now - prevTime)*0.001, 0.05);
+  prevTime = now;
+  const t = now * 0.001;
+
+  // Movement input — W/S = forward/back, A/D = strafe left/right
+  let mx = (keys['KeyD']||keys['ArrowRight'] ? 1 : 0) - (keys['KeyA']||keys['ArrowLeft'] ? 1 : 0);
+  let mz = (keys['KeyS']||keys['ArrowDown']  ? 1 : 0) - (keys['KeyW']||keys['ArrowUp']   ? 1 : 0);
+  mx += vjoy.x * 1.2;
+  mz += vjoy.y * 1.2;
+
+  player.moving = (Math.abs(mx) + Math.abs(mz)) > 0.05;
+
+  if(player.moving){
+    // Decompose into camera-relative forward and right vectors
+    const fwdX  =  Math.sin(cam.yaw);
+    const fwdZ  =  Math.cos(cam.yaw);
+    const rightX = -Math.cos(cam.yaw);
+    const rightZ =  Math.sin(cam.yaw);
+    // mz positive = S/back → subtract forward; mz negative = W/fwd → add forward
+    const dx = mx * rightX + (-mz) * fwdX;
+    const dz = mx * rightZ + (-mz) * fwdZ;
+    const len = Math.sqrt(dx*dx + dz*dz) || 1;
+    player.pos.x += (dx/len) * player.speed * dt;
+    player.pos.z += (dz/len) * player.speed * dt;
+    // Bounds
+    player.pos.x = Math.max(-38, Math.min(38, player.pos.x));
+    player.pos.z = Math.max(-28, Math.min(28, player.pos.z));
+    // Turn character to face movement direction
+    player.yaw += (Math.atan2(dx, dz) - player.yaw) * 0.18;
+    // Leg animation
+    player.legAngle += dt * 8;
+  }
+
+  // Update character mesh
+  if(player.mesh){
+    player.mesh.position.copy(player.pos);
+    player.mesh.rotation.y = player.yaw;
+    const la = Math.sin(player.legAngle) * (player.moving ? 0.55 : 0);
+    if(player.legL){ player.legL.rotation.x = la; player.legR.rotation.x = -la; }
+    if(player.armL){ player.armL.rotation.x = -la*0.7; player.armR.rotation.x = la*0.7; }
+  }
+
+  // Camera — 3rd person orbit
+  const headX = player.pos.x;
+  const headY = player.pos.y + 1.5;
+  const headZ = player.pos.z;
+  const hDist = Math.cos(cam.pitch) * cam.dist;
+  const vDist = Math.sin(cam.pitch) * cam.dist;
+  camera.position.set(
+    headX - Math.sin(cam.yaw) * hDist,
+    headY + vDist,
+    headZ - Math.cos(cam.yaw) * hDist
+  );
+  camera.lookAt(headX, headY - 0.2, headZ);
+
+  // Portal proximity
+  checkPortals();
+
+  // Pulse portal lights & rings
+  SLOT_DEFS.forEach((def, i) => {
+    const light = scene.getObjectByName('portalLight_'+i);
+    if(light) light.intensity = 1.8 + 0.8 * Math.sin(t*2.2 + i*1.5);
+  });
+
+  // Dust
+  const dust = scene.getObjectByName('dust');
+  if(dust){
+    const pos = dust.geometry.attributes.position.array;
+    for(let i=0;i<pos.length;i+=3){
+      pos[i+1] += Math.sin(t*0.6+i*0.4)*0.002;
+      if(pos[i+1]>10) pos[i+1]=0;
+    }
+    dust.geometry.attributes.position.needsUpdate=true;
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ─── WebSocket ───
+function getWsUrl(){
+  const loc=window.location;
+  if(loc.protocol==='file:') return null;
+  const proto=loc.protocol==='https:'?'wss:':'ws:';
+  return proto+'//'+loc.host;
+}
+
+function connectWS(){
+  const url=getWsUrl(); if(!url) return;
+  ws=new WebSocket(url);
+  const dot=document.getElementById('ws-dot');
+  ws.onopen=()=>{
+    dot.className='ok'; dot.textContent='● conectado';
+    wsSend({type:'setName',name:nickName});
+    wsSend({type:'getOpenSlots'});
+  };
+  ws.onclose=()=>{ dot.className='err'; dot.textContent='● desconectado'; setTimeout(connectWS,3000); };
+  ws.onmessage=(e)=>{
+    const msg=JSON.parse(e.data);
+    switch(msg.type){
+      case 'connected':
+        window._myId=msg.id; break;
+      case 'openSlotState':
+        serverSlots=msg.slots||[];
+        updateBillboards();
+        // Refresh portal HUD if near one
+        if(nearSlotIdx!==null) showPortalHud(nearSlotIdx);
+        break;
+      case 'joinedOpenSlot':
+        mySlotId=msg.slotId; break;
+      case 'slotCountdown':
+        // Update billboard instantly
+        const ss2=serverSlots.find(s=>s.id===msg.slotId);
+        if(ss2){ ss2.timeLeft=msg.timeLeft; ss2.counting=true; }
+        updateBillboards();
+        if(nearSlotIdx!==null){
+          const def=SLOT_DEFS[nearSlotIdx];
+          if(def.id===msg.slotId){
+            const cd=document.getElementById('ph-countdown');
+            cd.textContent=msg.timeLeft+'s';
+            cd.classList.add('show');
+          }
+        }
+        break;
+      case 'startGame':
+      case 'gameStarted':
+        launchGame(msg); break;
+    }
+  };
+}
+
+function wsSend(obj){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(obj)); }
+
+// ─── Game launch ───
+function launchGame(msg){
+  document.getElementById('fade-overlay').classList.add('active');
+  setTimeout(()=>{
+    const myRole = msg.myRole || (msg.roles&&window._myId&&msg.roles[window._myId]) || 'hider';
+    if(msg.matchRoomId && msg.rejoinToken){
+      try{ sessionStorage.setItem('pendingMatchRejoin', JSON.stringify({
+        roomId:msg.matchRoomId, token:msg.rejoinToken, nick:nickName
+      })); }catch(e){}
+    } else {
+      try{ sessionStorage.setItem('pendingGameStart', JSON.stringify({
+        worldBoundsMin:msg.worldBoundsMin||50,
+        worldBoundsMax:msg.worldBoundsMax||250,
+        gameSeed:msg.seed||'lobby',
+        gameHideTime:msg.hideTime||30,
+        myRole, sp:msg.sp||null, roles:msg.roles||{}
+      })); }catch(e){}
+    }
+    window.location.href='/';
+  }, 900);
+}
+
+function goBack(){
+  if(inSlotIdx!==null) doLeaveSlot();
+  window.location.href='/';
+}
+window.goBack=goBack;
+
+// ─── Start ───
+window.addEventListener('load', ()=>{
+  try{ nickName=sessionStorage.getItem('playerNick')||'Jogador'; }catch(e){}
+  document.getElementById('hud-nick').textContent='👤 '+nickName;
+  init();
+  animate();
+  connectWS();
+});
+
 })();
 </script>
 </body>
